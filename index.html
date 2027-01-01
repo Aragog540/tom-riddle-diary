@@ -150,46 +150,62 @@
       <span class="prelude-line">A chamber kept in silence</span>
     </div>
 
-    <!-- CLOSED DIARY COVER -->
-    <section class="book-closed parallax-layer" data-depth="6" id="closedBook" role="button" tabindex="0" aria-label="Open T. M. Riddle's diary">
+    <!-- CLOSED DIARY COVER (True 3D Leather Volume) -->
+    <section class="book-closed" id="closedBook" role="button" tabindex="0" aria-label="Open T. M. Riddle's diary">
+      <div class="book-desk-shadow" aria-hidden="true"></div>
       <div class="cover-aura" aria-hidden="true"></div>
-      <div class="leather-cover">
-        <div class="gold-sweep" aria-hidden="true"></div>
-        <div class="spine-ridge"></div>
-        <div class="spine-band band-1"></div>
-        <div class="spine-band band-2"></div>
-        <div class="spine-band band-3"></div>
-        <div class="spine-band band-4"></div>
-        <div class="cover-border"></div>
-        <div class="cover-inner-ornament"></div>
-        <div class="corner-brass tl"></div>
-        <div class="corner-brass tr"></div>
-        <div class="corner-brass bl"></div>
-        <div class="corner-brass br"></div>
-        <div class="brass-clasp" aria-hidden="true"></div>
+      <div class="book-3d-shell" id="closedBookShell">
+        <div class="leather-cover">
+          <div class="gold-sweep" aria-hidden="true"></div>
+          <div class="spine-ridge"></div>
+          <div class="spine-band band-1"></div>
+          <div class="spine-band band-2"></div>
+          <div class="spine-band band-3"></div>
+          <div class="spine-band band-4"></div>
+          <div class="cover-border"></div>
+          <div class="cover-inner-ornament"></div>
+          <div class="corner-brass tl"></div>
+          <div class="corner-brass tr"></div>
+          <div class="corner-brass bl"></div>
+          <div class="corner-brass br"></div>
+          <div class="brass-clasp" aria-hidden="true"></div>
 
-        <div class="cover-emblem">
-          <div class="emblem-year">1943</div>
-          <div class="emblem-divider"></div>
-          <h1 class="emblem-title">T. M. Riddle</h1>
-          <div class="emblem-sub">Vauxhall Road &middot; London</div>
+          <div class="cover-emblem">
+            <div class="emblem-year">1943</div>
+            <div class="emblem-divider"></div>
+            <h1 class="emblem-title">T. M. Riddle</h1>
+            <div class="emblem-sub">Vauxhall Road &middot; London</div>
+          </div>
+
+          <div class="cover-hint">Touch to break the silence</div>
         </div>
-
-        <div class="cover-pages-edge"></div>
-        <div class="cover-hint">Touch to break the silence</div>
+        <!-- Real 3D volume sides -->
+        <div class="book-spine-3d" aria-hidden="true">
+          <span class="spine-gold-line s1"></span>
+          <span class="spine-gold-line s2"></span>
+          <span class="spine-gold-line s3"></span>
+        </div>
+        <div class="book-foreedge-3d" aria-hidden="true"></div>
+        <div class="book-bottomedge-3d" aria-hidden="true"></div>
+        <div class="book-backcover-3d" aria-hidden="true"></div>
       </div>
     </section>
 
-    <!-- OPEN TWO-PAGE SPREAD (Authentic Blank 1943 Diary) -->
+    <!-- OPEN TWO-PAGE SPREAD (True 3D Perspective Diary) -->
     <section class="book-open" id="openBook" aria-hidden="true">
+      <div class="open-desk-shadow" aria-hidden="true"></div>
       <div class="book-aura" aria-hidden="true"></div>
-      <div class="book-binding">
+      <div class="book-binding" id="openBookBinding">
+        <div class="binding-bottom-thickness" aria-hidden="true"></div>
         <div class="page-stack stack-left" aria-hidden="true"></div>
         <div class="page-stack stack-right" aria-hidden="true"></div>
         <div class="ribbon-bookmark" aria-hidden="true"></div>
+        <!-- 3D Flipping Leaf overlay triggered on memory toggle -->
+        <div class="turning-leaf" id="turningLeaf" aria-hidden="true"></div>
 
         <!-- Left Parchment Page: Clean & blank by default, with discreet Memory toggle -->
         <article class="page page-left" id="leftPage">
+          <div class="page-curve-sheen left-sheen" aria-hidden="true"></div>
           <div class="page-texture"></div>
           <div class="page-inner">
             <div class="page-header page-header-subtle">
@@ -231,9 +247,49 @@
 
         <!-- Right Parchment Page: The Single Enchanted Vanishing-Ink Leaf -->
         <article class="page page-right" id="rightPage">
+          <div class="page-curve-sheen right-sheen" aria-hidden="true"></div>
           <div class="page-texture"></div>
           <div class="ink-blot" id="inkBlot" aria-hidden="true"></div>
           <div class="ink-shimmer-ring" id="inkShimmerRing" aria-hidden="true"></div>
+
+          <!-- LIVE SCRIBBLING QUILL (tracks exact caret inside textarea!) -->
+          <div class="writing-quill" id="writingQuill" aria-hidden="true">
+            <svg viewBox="0 0 120 140" width="96" height="112" fill="none">
+              <g class="writing-quill-motion" id="writingQuillMotion">
+                <!-- Soft cast shadow from candle onto parchment -->
+                <path d="M8 132 C26 112 58 84 102 42" stroke="rgba(26,16,8,0.22)" stroke-width="5" stroke-linecap="round" filter="blur(2.5px)" />
+                <!-- Feather vane -->
+                <path
+                  d="M22 104 C28 66 56 26 110 8 C96 42 74 78 40 98 C34 102 27 105 22 104 Z"
+                  fill="url(#liveFeatherGrad)"
+                  stroke="rgba(232, 206, 158, 0.32)"
+                  stroke-width="0.9"
+                />
+                <!-- Feather barbs -->
+                <path d="M80 28 L66 44 M67 47 L52 63 M53 66 L38 82" stroke="rgba(18,12,8,0.52)" stroke-width="1" stroke-linecap="round" />
+                <path d="M90 19 L79 30" stroke="rgba(235,214,174,0.28)" stroke-width="0.8" stroke-linecap="round" />
+                <!-- Shaft (rachis) -->
+                <path d="M12 126 C32 90 64 46 110 8" stroke="url(#liveShaftGrad)" stroke-width="2.1" stroke-linecap="round" />
+                <!-- Brass/Gold fountain nib right at (6, 134) -->
+                <path d="M12 126 L5 136 L15 129 Z" fill="#c9ab6d" stroke="#2c1d0e" stroke-width="0.6" />
+                <circle cx="5.5" cy="135.5" r="1.6" fill="#0d0804" />
+                <!-- Fresh wet-ink glint on tip -->
+                <circle class="nib-glint" cx="5.5" cy="135.5" r="3.4" fill="rgba(255,204,118,0.5)" />
+              </g>
+              <defs>
+                <linearGradient id="liveShaftGrad" x1="12" y1="126" x2="110" y2="8" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#a88a54" />
+                  <stop offset="100%" stop-color="#f1e4c9" />
+                </linearGradient>
+                <linearGradient id="liveFeatherGrad" x1="22" y1="104" x2="110" y2="8" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#19130f" />
+                  <stop offset="48%" stop-color="#3c2f24" />
+                  <stop offset="100%" stop-color="#876d50" />
+                </linearGradient>
+              </defs>
+            </svg>
+          </div>
+
           <div class="page-inner page-inner-living">
             <div class="page-header page-header-subtle">
               <span class="page-status-whisper" id="diaryStatus"></span>

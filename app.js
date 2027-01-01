@@ -46,6 +46,10 @@
   const candleGlow = document.getElementById("candleGlow");
   const quillGroup = document.getElementById("quillGroup");
   const rightPage = document.getElementById("rightPage");
+  const closedBookShell = document.getElementById("closedBookShell");
+  const openBookBinding = document.getElementById("openBookBinding");
+  const turningLeaf = document.getElementById("turningLeaf");
+  const writingQuill = document.getElementById("writingQuill");
 
   // Settings Modal
   const settingsBtn = document.getElementById("settingsBtn");
@@ -73,6 +77,8 @@
   let audioCtx = null;
   let ambientGain = null;
   let ambientStarted = false;
+  let quillIdleTimer = null;
+  let quillHideTimer = null;
   const inkVaporParticles = [];
 
   // ---------- Init ----------
@@ -94,7 +100,7 @@
   initParallax();
   initMagicCanvas();
 
-  // ---------- Cursor Parallax ----------
+  // ---------- True 3D Cursor Parallax ----------
 
   function initParallax() {
     const layers = document.querySelectorAll(".parallax-layer");
@@ -115,12 +121,22 @@
           const depth = Number(layer.dataset.depth || 10);
           const x = currentX * depth;
           const y = currentY * depth;
-          if (!layer.classList.contains("opening")) {
-            layer.style.transform = layer.classList.contains("candlestick-right")
-              ? `translate3d(${x}px, ${y}px, 0) scale(0.86)`
-              : `translate3d(${x}px, ${y}px, 0)`;
-          }
+          layer.style.transform = layer.classList.contains("candlestick-right")
+            ? `translate3d(${x}px, ${y}px, 0) scale(0.86)`
+            : `translate3d(${x}px, ${y}px, 0)`;
         });
+
+        // Subtle 3D book tilt tracking the viewer
+        if (closedBookShell && !closedBook.classList.contains("hidden") && !closedBook.classList.contains("opening")) {
+          const rx = 11 - currentY * 9;
+          const ry = -16 + currentX * 16;
+          closedBookShell.style.transform = `rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) rotateZ(-1.2deg)`;
+        }
+        if (openBookBinding && openBook.classList.contains("revealed") && window.innerWidth > 860) {
+          const rx = -currentY * 4.5;
+          const ry = currentX * 6;
+          openBookBinding.style.transform = `rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
+        }
       }
       requestAnimationFrame(animate);
     }
@@ -293,14 +309,21 @@
   });
   closeDiaryBtn.addEventListener("click", closeTheDiary);
 
-  // ---------- Left Page: Blank by default / Toggle Kept Ink ----------
+  // ---------- Left Page: Blank by default / 3D Leaf Flip to Kept Ink ----------
 
   toggleMemoriesBtn.addEventListener("click", () => {
     playPageRustle();
     memoriesOpen = !memoriesOpen;
-    blankLeafMark.hidden = memoriesOpen;
-    memoryDrawer.hidden = !memoriesOpen;
-    toggleMemoriesBtn.textContent = memoriesOpen ? "Return to blank leaf" : "Turn back to kept ink";
+    if (turningLeaf) {
+      turningLeaf.classList.remove("flip-to-left", "flip-to-right");
+      void turningLeaf.offsetWidth;
+      turningLeaf.classList.add(memoriesOpen ? "flip-to-left" : "flip-to-right");
+    }
+    setTimeout(() => {
+      blankLeafMark.hidden = memoriesOpen;
+      memoryDrawer.hidden = !memoriesOpen;
+      toggleMemoriesBtn.textContent = memoriesOpen ? "Return to blank leaf" : "Turn back to kept ink";
+    }, 210);
   });
 
   // ---------- Mood Dots ----------
@@ -337,12 +360,122 @@
     }
   });
 
+  // ---------- Live Caret-Tracking Scribbling Quill ----------
+
+  function getCaretCoordinates(textarea) {
+    const mirror = document.createElement("div");
+    const style = getComputedStyle(textarea);
+    const props = [
+      "fontFamily", "fontSize", "fontWeight", "fontStyle", "letterSpacing",
+      "lineHeight", "textTransform", "wordSpacing", "textAlign", "whiteSpace",
+      "paddingTop", "paddingRight", "paddingBottom", "paddingLeft",
+      "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth",
+      "boxSizing",
+    ];
+    props.forEach((p) => { mirror.style[p] = style[p]; });
+    mirror.style.position = "absolute";
+    mirror.style.visibility = "hidden";
+    mirror.style.whiteSpace = "pre-wrap";
+    mirror.style.wordWrap = "break-word";
+    mirror.style.width = `${textarea.clientWidth}px`;
+    mirror.style.top = "0";
+    mirror.style.left = "-9999px";
+
+    const pos = textarea.selectionEnd ?? textarea.value.length;
+    mirror.textContent = textarea.value.substring(0, pos);
+    const marker = document.createElement("span");
+    marker.textContent = "\u200b";
+    mirror.appendChild(marker);
+    document.body.appendChild(mirror);
+
+    const taRect = textarea.getBoundingClientRect();
+    const pageRect = rightPage.getBoundingClientRect();
+    const markerRect = marker.getBoundingClientRect();
+    const mirrorRect = mirror.getBoundingClientRect();
+
+    // Scale relative to rendered page dimensions (accounts cleanly for subtle 3D tilt!)
+    const scaleX = pageRect.width / (rightPage.offsetWidth || pageRect.width);
+    const scaleY = pageRect.height / (rightPage.offsetHeight || pageRect.height);
+
+    const relX = (taRect.left - pageRect.left) / scaleX + (markerRect.left - mirrorRect.left);
+    const relY = (taRect.top - pageRect.top) / scaleY + (markerRect.top - mirrorRect.top) - textarea.scrollTop + markerRect.height * 0.72;
+
+    document.body.removeChild(mirror);
+    return { x: relX, y: relY };
+  }
+
+  function updateQuillPosition(scribbleNow = false) {
+    if (!writingQuill || !rightPage || inkForm.classList.contains("concealed")) return;
+    const { x, y } = getCaretCoordinates(userInput);
+    // Nib sits at (5px, 108px) inside the 96x112 quill SVG box
+    const tx = Math.max(8, Math.min(rightPage.offsetWidth - 28, x - 5));
+    const ty = Math.max(-18, Math.min(rightPage.offsetHeight - 108, y - 108));
+
+    writingQuill.style.transform = `translate3d(${tx}px, ${ty}px, 28px)`;
+    writingQuill.classList.add("active");
+
+    if (scribbleNow) {
+      writingQuill.classList.remove("resting");
+      writingQuill.classList.add("scribbling");
+      playQuillTick();
+      // Tiny subtle ink fleck from nib onto canvas
+      const pageRect = rightPage.getBoundingClientRect();
+      inkVaporParticles.push({
+        x: pageRect.left + x,
+        y: pageRect.top + y,
+        vx: (Math.random() - 0.5) * 0.45,
+        vy: -(Math.random() * 0.55 + 0.12),
+        r: Math.random() * 1.4 + 0.5,
+        life: 0.75,
+        decay: 0.045,
+        gold: Math.random() > 0.35,
+      });
+
+      clearTimeout(quillIdleTimer);
+      clearTimeout(quillHideTimer);
+      quillIdleTimer = setTimeout(() => {
+        writingQuill.classList.remove("scribbling");
+        writingQuill.classList.add("resting");
+      }, 240);
+      quillHideTimer = setTimeout(() => {
+        if (document.activeElement !== userInput) {
+          writingQuill.classList.remove("active", "resting", "scribbling");
+        }
+      }, 2600);
+    }
+  }
+
+  function hideWritingQuill() {
+    if (!writingQuill) return;
+    clearTimeout(quillIdleTimer);
+    clearTimeout(quillHideTimer);
+    writingQuill.classList.remove("active", "scribbling", "resting");
+  }
+
   userInput.addEventListener("input", () => {
     // Just like Harry starting to scribble back while Riddle's words fade away:
     if (phase === "lingering" && userInput.value.length > 0) {
       clearFadeTimer();
       fadeReplyOut(turnToken, 700);
     }
+    updateQuillPosition(true);
+  });
+
+  userInput.addEventListener("click", () => updateQuillPosition(false));
+  userInput.addEventListener("keyup", (e) => {
+    if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(e.key)) {
+      updateQuillPosition(false);
+    }
+  });
+  userInput.addEventListener("focus", () => {
+    if (userInput.value.length > 0) updateQuillPosition(false);
+  });
+  userInput.addEventListener("blur", () => {
+    clearTimeout(quillIdleTimer);
+    clearTimeout(quillHideTimer);
+    quillHideTimer = setTimeout(() => {
+      if (document.activeElement !== userInput) hideWritingQuill();
+    }, 350);
   });
 
   userInput.addEventListener("keydown", (e) => {
@@ -372,7 +505,8 @@
     clearFadeTimer();
     const myToken = ++turnToken;
 
-    // Reset input & hide form so the user's ink owns the blank page
+    // Reset input & hide form + quill so the user's ink owns the blank page
+    hideWritingQuill();
     userInput.value = "";
     inkForm.classList.add("concealed");
     inkForm.classList.remove("docked");
