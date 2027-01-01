@@ -27,7 +27,7 @@
   <!-- Cursor-responsive warm candlelight halo -->
   <div class="candle-glow" id="candleGlow" aria-hidden="true"></div>
 
-  <!-- Ambient floating tapers / brass candlesticks -->
+  <!-- Ambient brass candlesticks -->
   <div class="candlestick candlestick-left parallax-layer" data-depth="18" aria-hidden="true">
     <div class="flame-halo"></div>
     <div class="flame">
@@ -60,22 +60,16 @@
   <!-- Antique Inkwell & Feather Quill Desk Prop -->
   <div class="desk-props parallax-layer" data-depth="10" id="deskProps" aria-hidden="true">
     <svg class="quill-inkwell" viewBox="0 0 180 220" width="132" height="162" fill="none">
-      <!-- Ink bottle shadow -->
       <ellipse cx="64" cy="186" rx="42" ry="12" fill="rgba(0,0,0,0.58)" />
-      <!-- Faceted dark glass ink bottle -->
       <path d="M36 130 L48 112 L80 112 L92 130 L96 172 C96 182 82 188 64 188 C46 188 32 182 32 172 Z" fill="url(#glassGrad)" stroke="rgba(186,158,108,0.28)" stroke-width="1.2" />
-      <!-- Liquid ink sheen -->
       <path d="M36 154 C48 148 80 148 92 154 L94 172 C94 180 80 185 64 185 C48 185 34 180 34 172 Z" fill="#090708" opacity="0.92" />
       <ellipse cx="64" cy="153" rx="26" ry="5" fill="rgba(166,142,108,0.16)" />
-      <!-- Bottle neck & brass collar -->
       <rect x="49" y="96" width="30" height="18" rx="3" fill="rgba(22,19,20,0.9)" stroke="rgba(186,158,108,0.34)" />
       <rect x="46" y="109" width="36" height="6" rx="2" fill="url(#brassGrad)" />
-      <!-- Feather Quill -->
       <g class="quill-group" id="quillGroup">
         <path d="M64 134 C82 96 112 52 158 14" stroke="url(#shaftGrad)" stroke-width="2.4" stroke-linecap="round" />
         <path d="M74 114 C80 78 106 36 158 14 C144 48 122 86 90 108 C84 112 78 115 74 114 Z" fill="url(#featherGrad)" stroke="rgba(220,196,152,0.24)" stroke-width="0.9" />
         <path d="M126 38 L114 54 M114 56 L100 72 M100 74 L86 90" stroke="rgba(16,12,10,0.52)" stroke-width="1" stroke-linecap="round" />
-        <!-- Nib -->
         <path d="M64 134 L58 148 L67 137 Z" fill="#c9ab6d" />
       </g>
       <defs>
@@ -140,8 +134,8 @@
       type="button"
       class="icon-btn"
       id="settingsBtn"
-      title="Keepers' Marginalia & LLM settings"
-      aria-label="Settings and LLM configuration"
+      title="Keepers' Marginalia"
+      aria-label="Diary settings"
     >
       <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5">
         <circle cx="12" cy="12" r="3" />
@@ -186,46 +180,47 @@
       </div>
     </section>
 
-    <!-- OPEN TWO-PAGE SPREAD -->
+    <!-- OPEN TWO-PAGE SPREAD (Authentic Blank 1943 Diary) -->
     <section class="book-open" id="openBook" aria-hidden="true">
       <div class="book-aura" aria-hidden="true"></div>
       <div class="book-binding">
-        <!-- Layered fanned parchment edges -->
         <div class="page-stack stack-left" aria-hidden="true"></div>
         <div class="page-stack stack-right" aria-hidden="true"></div>
-
-        <!-- Crimson ribbon bookmark draping from spine -->
         <div class="ribbon-bookmark" aria-hidden="true"></div>
 
-        <!-- Left Parchment Page -->
-        <article class="page page-left">
+        <!-- Left Parchment Page: Clean & blank by default, with discreet Memory toggle -->
+        <article class="page page-left" id="leftPage">
           <div class="page-texture"></div>
           <div class="page-inner">
-            <div class="page-header">
+            <div class="page-header page-header-subtle">
               <span class="page-date" id="todayDate"></span>
-              <span class="page-label">Memories Kept</span>
+              <span class="page-month" id="pageMonth"></span>
             </div>
 
-            <div class="mood-strip" role="group" aria-label="Current state of mind">
-              <span class="mood-prompt">How does the night find you?</span>
-              <div class="mood-chips" id="moodChips">
-                <button type="button" class="mood-chip" data-mood="restless">Restless</button>
-                <button type="button" class="mood-chip" data-mood="heavy">Heavy</button>
-                <button type="button" class="mood-chip" data-mood="anxious">Anxious</button>
-                <button type="button" class="mood-chip" data-mood="empty">Hollow</button>
-                <button type="button" class="mood-chip" data-mood="tired">Weary</button>
-                <button type="button" class="mood-chip" data-mood="confused">Uncertain</button>
+            <!-- Authentic blank watermark state (default) -->
+            <div class="blank-leaf-mark" id="blankLeafMark">
+              <div class="leaf-watermark">1943</div>
+              <p class="leaf-whisper" id="leafWhisper">
+                The paper is entirely blank.<br />
+                Write upon the opposite leaf, and wait.
+              </p>
+            </div>
+
+            <!-- Hidden Memory Ledger (revealed only if user peeks back) -->
+            <div class="memory-drawer" id="memoryDrawer" hidden>
+              <div class="memory-drawer-title">Kept Beneath the Ink</div>
+              <div class="memory-log" id="memoryLog">
+                <div class="memory-empty" id="memoryEmpty">
+                  No words have sunk into these pages yet.
+                </div>
               </div>
             </div>
 
-            <div class="memory-log" id="memoryLog">
-              <div class="memory-empty" id="memoryEmpty">
-                No memories have been sealed within these leaves yet. Write upon the opposite page, and watch the ink awaken.
+            <!-- Quiet marginalia footer -->
+            <div class="page-footer page-footer-subtle">
+              <div class="left-footer-controls">
+                <button type="button" class="quiet-link" id="toggleMemoriesBtn">Turn back to kept ink</button>
               </div>
-            </div>
-
-            <div class="page-footer">
-              <button type="button" class="quiet-link" id="newLeafBtn">Turn to a clean leaf</button>
               <span class="page-number">I</span>
             </div>
           </div>
@@ -234,32 +229,42 @@
         <!-- Center Spine Crease -->
         <div class="spine-crease" aria-hidden="true"></div>
 
-        <!-- Right Parchment Page (Active Living Conversation) -->
+        <!-- Right Parchment Page: The Single Enchanted Vanishing-Ink Leaf -->
         <article class="page page-right" id="rightPage">
           <div class="page-texture"></div>
           <div class="ink-blot" id="inkBlot" aria-hidden="true"></div>
           <div class="ink-shimmer-ring" id="inkShimmerRing" aria-hidden="true"></div>
-          <div class="page-inner">
-            <div class="page-header">
-              <span class="page-label" id="diaryStatus">The page waits</span>
-              <span class="page-mode-badge" id="modeBadge" title="Active ink intelligence mode">Awakening</span>
+          <div class="page-inner page-inner-living">
+            <div class="page-header page-header-subtle">
+              <span class="page-status-whisper" id="diaryStatus"></span>
+              <span class="page-date-right" id="rightDayStamp"></span>
             </div>
 
-            <!-- The parchment transcript where faded user ink & Riddle's replies appear -->
-            <div class="living-surface" id="livingSurface" aria-live="polite">
-              <div class="diary-opening" id="diaryOpening">
-                <p class="riddle-ink"></p>
-              </div>
+            <!-- THE SINGLE LIVING INK STAGE (one voice appears, shines, then vanishes!) -->
+            <div class="enchanted-stage" id="enchantedStage" aria-live="polite">
+              <!-- Active glistening / sinking / oozing ink text lives here -->
+              <div class="ink-manifest" id="inkManifest" hidden></div>
+
+              <!-- Direct-on-parchment writing form (appears seamlessly on the blank leaf) -->
+              <form class="direct-quill-form" id="inkForm" autocomplete="off">
+                <textarea
+                  id="userInput"
+                  class="direct-quill-input"
+                  rows="5"
+                  placeholder="Write upon the blank page..."
+                  aria-label="Write your message into the diary"
+                ></textarea>
+              </form>
             </div>
 
             <!-- Subtle Crisis Support Note (shown automatically when needed) -->
             <div class="support-note" id="supportNote" hidden>
               <p>
                 Even in the quietest corners of a page, some burdens are meant to be held by a real, steady voice.
-                If you are in distress or thinking of hurting yourself, please reach out to someone who can be there with you right now:
+                If you are in distress or thinking of hurting yourself, please reach out right now:
               </p>
               <ul>
-                <li><strong>US &amp; Canada:</strong> Call or text <strong>988</strong> (Suicide &amp; Crisis Lifeline)</li>
+                <li><strong>US &amp; Canada:</strong> Call or text <strong>988</strong></li>
                 <li><strong>UK:</strong> Call <strong>111</strong> or Samaritans at <strong>116 123</strong></li>
                 <li><strong>India:</strong> Call <strong>9152987821</strong> (iCall) or <strong>14416</strong> (Tele-MANAS)</li>
                 <li><strong>International:</strong> <a href="https://findahelpline.com/" target="_blank" rel="noopener noreferrer">findahelpline.com</a></li>
@@ -267,27 +272,19 @@
               <button type="button" class="quiet-link" id="dismissSupportBtn">Fold this note away</button>
             </div>
 
-            <!-- Active Writing Area -->
-            <form class="writing-area" id="inkForm" autocomplete="off">
-              <div class="ink-overlay" id="inkOverlay" aria-hidden="true"></div>
-              <textarea
-                id="userInput"
-                class="user-quill-input"
-                rows="3"
-                placeholder="Write what refuses to let you rest..."
-                aria-label="Write your entry in the diary"
-              ></textarea>
-              <div class="writing-actions">
-                <span class="quill-hint">Ctrl + Enter to let the ink sink</span>
-                <button type="submit" class="ink-submit-btn" id="sendInkBtn">
-                  <span>Offer to the Page</span>
-                </button>
+            <!-- Subtle mood dots + Enter/Offer footer -->
+            <div class="page-footer page-footer-subtle">
+              <div class="mood-dots" id="moodChips" role="group" aria-label="State of mind">
+                <button type="button" class="mood-dot" data-mood="restless" title="Restless">Restless</button>
+                <button type="button" class="mood-dot" data-mood="heavy" title="Heavy">Heavy</button>
+                <button type="button" class="mood-dot" data-mood="anxious" title="Anxious">Anxious</button>
+                <button type="button" class="mood-dot" data-mood="empty" title="Hollow">Hollow</button>
+                <button type="button" class="mood-dot" data-mood="tired" title="Weary">Weary</button>
               </div>
-            </form>
-
-            <div class="page-footer">
-              <span class="page-whisper" id="pageWhisper">Speak plainly. The paper remembers without judgment.</span>
-              <span class="page-number">II</span>
+              <div class="right-footer-actions">
+                <button type="button" class="ink-offer-link" id="sendInkBtn">Let it sink &crarr;</button>
+                <span class="page-number">II</span>
+              </div>
             </div>
           </div>
         </article>
@@ -323,7 +320,7 @@
 
       <div class="setting-actions">
         <button type="button" class="ink-submit-btn" id="saveSettingsBtn"><span>Seal Changes</span></button>
-        <button type="button" class="quiet-link danger-link" id="clearHistoryBtn">Burn all saved pages</button>
+        <button type="button" class="quiet-link danger-link" id="clearHistoryBtn">Burn kept ink</button>
       </div>
 
       <div class="modal-disclaimer">

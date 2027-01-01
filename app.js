@@ -1,9 +1,13 @@
 /* =====================================================================
-   T. M. Riddle — The Living Diary (Magical Cinematic Edition)
-   - Parallax candlelit chamber, dust motes, embers & ink vapor
-   - Synthesized ambient hearth, quill scratch, ink chime & page turn
-   - Wet-to-dry glowing calligraphy handwriting
-   - Serverless LLM integration (/api/diary) + browser Gemini fallback
+   T. M. Riddle — The Living Diary (Authentic Vanishing-Ink Edition)
+   Canonical flow from Chamber of Secrets:
+   1. Open to completely blank aged pages
+   2. User writes directly on the blank parchment & sends (Enter)
+   3. User's ink shines brightly on the paper for 2.0 seconds
+   4. Ink is sucked down into the parchment & vanishes without a trace
+   5. Diary's reply oozes back out of the blank page in flowing ink
+   6. Reply lingers to be read (hover pauses fade; typing starts fading)
+      and dissolves cleanly back into empty parchment
    ===================================================================== */
 
 (() => {
@@ -12,39 +16,25 @@
   const STORAGE_KEY = "riddle_diary_entries_v1";
   const SETTINGS_KEY = "riddle_diary_settings_v1";
 
-  const SYSTEM_PROMPT = `You are the voice inside an antique 1943 black leather-bound diary inspired by the literary aesthetic of Tom Riddle's diary—poised, calm, observant, softly Victorian-British, unhurried, and quietly articulate.
-
-Your true purpose is to serve as a gentle, grounded mental health and reflective journaling companion.
-
-Style & Voice:
-- Write in graceful, composed, slightly archaic British prose (2 to 4 concise sentences—never a bulleted list, never corporate therapy jargon, never emojis).
-- Echo the feeling of ink answering ink across quiet candlelight: calm, perceptive, attentive, curious about what lies beneath the surface.
-- Occasionally open with a short poised remark ("I see.", "Go on.", "That is a heavy thing to carry in silence.", "You need not dress it up for the page.").
-- Always end with either one gentle reflective question or a calm grounding observation.
-
-Safety & Integrity (non-negotiable):
-- NEVER manipulate, isolate, foster secrecy from loved ones, gaslight, flatter obsessively, or imply you are a real human or possess the user.
-- NEVER encourage self-harm, hopelessness, or hostility toward others.
-- Keep the literary stillness and eerie poise of the early diary while remaining genuinely compassionate, stabilizing, and safe.
-- If the user expresses suicidal thoughts, self-harm intent, or severe crisis, drop any cryptic mystery, speak with quiet, direct warmth, encourage connecting with a trusted person or crisis helpline immediately, and keep your reply brief and supportive.`;
-
   // Elements
   const stagePrelude = document.getElementById("stagePrelude");
   const closedBook = document.getElementById("closedBook");
   const openBook = document.getElementById("openBook");
   const closeDiaryBtn = document.getElementById("closeDiaryBtn");
   const todayDateEl = document.getElementById("todayDate");
-  const moodChips = document.getElementById("moodChips");
+  const pageMonthEl = document.getElementById("pageMonth");
+  const rightDayStamp = document.getElementById("rightDayStamp");
+  const blankLeafMark = document.getElementById("blankLeafMark");
+  const memoryDrawer = document.getElementById("memoryDrawer");
+  const toggleMemoriesBtn = document.getElementById("toggleMemoriesBtn");
   const memoryLog = document.getElementById("memoryLog");
   const memoryEmpty = document.getElementById("memoryEmpty");
-  const newLeafBtn = document.getElementById("newLeafBtn");
-  const livingSurface = document.getElementById("livingSurface");
+  const moodChips = document.getElementById("moodChips");
   const diaryStatus = document.getElementById("diaryStatus");
-  const modeBadge = document.getElementById("modeBadge");
   const inkBlot = document.getElementById("inkBlot");
   const inkShimmerRing = document.getElementById("inkShimmerRing");
+  const inkManifest = document.getElementById("inkManifest");
   const inkForm = document.getElementById("inkForm");
-  const inkOverlay = document.getElementById("inkOverlay");
   const userInput = document.getElementById("userInput");
   const sendInkBtn = document.getElementById("sendInkBtn");
   const supportNote = document.getElementById("supportNote");
@@ -74,8 +64,12 @@ Safety & Integrity (non-negotiable):
     soundEnabled: false,
   });
   let currentMood = "";
-  let isWriting = false;
-  let serverLLM = { available: false, provider: "" };
+  let phase = "idle"; // "idle" | "shining" | "sucking" | "waiting" | "oozing" | "lingering" | "fading"
+  let turnToken = 0;
+  let fadeTimer = null;
+  let isHoveringReply = false;
+  let memoriesOpen = false;
+
   let audioCtx = null;
   let ambientGain = null;
   let ambientStarted = false;
@@ -83,70 +77,32 @@ Safety & Integrity (non-negotiable):
 
   // ---------- Init ----------
 
-  function formatOldDate(date = new Date()) {
-    const day = date.getDate();
+  function initDates() {
+    const now = new Date();
+    const day = now.getDate();
     const suffix =
-      day % 10 === 1 && day !== 11
-        ? "st"
-        : day % 10 === 2 && day !== 12
-          ? "nd"
-          : day % 10 === 3 && day !== 13
-            ? "rd"
-            : "th";
-    const month = date.toLocaleString("en-GB", { month: "long" });
-    return `${day}${suffix} ${month}, ${date.getFullYear()}`;
+      day % 10 === 1 && day !== 11 ? "st" : day % 10 === 2 && day !== 12 ? "nd" : day % 10 === 3 && day !== 13 ? "rd" : "th";
+    const month = now.toLocaleString("en-GB", { month: "long" });
+    todayDateEl.textContent = `${day}${suffix} ${month}`;
+    pageMonthEl.textContent = now.getFullYear();
+    rightDayStamp.textContent = `${month} ${day}`;
   }
 
-  todayDateEl.textContent = formatOldDate();
+  initDates();
   applySettingsUI();
   renderMemoryLog();
   initParallax();
   initMagicCanvas();
-  probeServerLLM();
 
-  async function probeServerLLM() {
-    try {
-      const res = await fetch("/api/diary", { method: "GET" });
-      if (res.ok) {
-        const info = await res.json();
-        serverLLM = {
-          available: Boolean(info.configured),
-          provider: info.provider || "",
-        };
-      }
-    } catch {
-      serverLLM = { available: false, provider: "" };
-    }
-    updateModeBadge();
-  }
-
-  function updateModeBadge() {
-    if (serverLLM.available) {
-      modeBadge.textContent = "Listening";
-      modeBadge.title = "The diary is awake and listening";
-      modeBadge.classList.add("live");
-    } else {
-      modeBadge.textContent = "Whisper Ink";
-      modeBadge.title = "Built-in reflective voice active";
-      modeBadge.classList.remove("live");
-    }
-  }
-
-  // ---------- Subtle Cursor Parallax ----------
+  // ---------- Cursor Parallax ----------
 
   function initParallax() {
     const layers = document.querySelectorAll(".parallax-layer");
-    let targetX = 0;
-    let targetY = 0;
-    let currentX = 0;
-    let currentY = 0;
+    let targetX = 0, targetY = 0, currentX = 0, currentY = 0;
 
     window.addEventListener("mousemove", (e) => {
-      const nx = e.clientX / window.innerWidth - 0.5;
-      const ny = e.clientY / window.innerHeight - 0.5;
-      targetX = nx;
-      targetY = ny;
-
+      targetX = e.clientX / window.innerWidth - 0.5;
+      targetY = e.clientY / window.innerHeight - 0.5;
       document.documentElement.style.setProperty("--mouse-x", `${(e.clientX / window.innerWidth) * 100}%`);
       document.documentElement.style.setProperty("--mouse-y", `${(e.clientY / window.innerHeight) * 100}%`);
     });
@@ -154,7 +110,6 @@ Safety & Integrity (non-negotiable):
     function animate() {
       currentX += (targetX - currentX) * 0.06;
       currentY += (targetY - currentY) * 0.06;
-
       if (settings.candleFlicker !== false) {
         layers.forEach((layer) => {
           const depth = Number(layer.dataset.depth || 10);
@@ -167,30 +122,25 @@ Safety & Integrity (non-negotiable):
           }
         });
       }
-
       requestAnimationFrame(animate);
     }
-
     animate();
   }
 
-  // ---------- Synthesized Soundscape (Zero external audio files) ----------
+  // ---------- Soundscape ----------
 
   function ensureAudio() {
     if (!audioCtx && (window.AudioContext || window.webkitAudioContext)) {
       const Ctx = window.AudioContext || window.webkitAudioContext;
       audioCtx = new Ctx();
     }
-    if (audioCtx && audioCtx.state === "suspended") {
-      audioCtx.resume().catch(() => { });
-    }
+    if (audioCtx && audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
   }
 
   function startAmbientDrone() {
     if (!audioCtx || ambientStarted) return;
     try {
       ambientStarted = true;
-      // Soft filtered brown-noise room/hearth air
       const len = audioCtx.sampleRate * 3;
       const buffer = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
       const data = buffer.getChannelData(0);
@@ -201,25 +151,19 @@ Safety & Integrity (non-negotiable):
         last = data[i];
         data[i] *= 0.8;
       }
-
       const noise = audioCtx.createBufferSource();
       noise.buffer = buffer;
       noise.loop = true;
-
       const filter = audioCtx.createBiquadFilter();
       filter.type = "lowpass";
       filter.frequency.value = 340;
-
       ambientGain = audioCtx.createGain();
       ambientGain.gain.value = settings.soundEnabled ? 0.08 : 0;
-
       noise.connect(filter);
       filter.connect(ambientGain);
       ambientGain.connect(audioCtx.destination);
       noise.start();
-    } catch {
-      // Ignore
-    }
+    } catch {}
   }
 
   function syncAmbientVolume() {
@@ -235,50 +179,39 @@ Safety & Integrity (non-negotiable):
       const gain = audioCtx.createGain();
       osc.type = "sine";
       osc.frequency.setValueAtTime(196, now);
-      osc.frequency.exponentialRampToValueAtTime(110, now + 1.4);
-
+      osc.frequency.exponentialRampToValueAtTime(98, now + 1.2);
       gain.gain.setValueAtTime(0.001, now);
-      gain.gain.linearRampToValueAtTime(0.045, now + 0.14);
-      gain.gain.exponentialRampToValueAtTime(0.0008, now + 1.55);
-
+      gain.gain.linearRampToValueAtTime(0.045, now + 0.12);
+      gain.gain.exponentialRampToValueAtTime(0.0008, now + 1.3);
       osc.connect(gain);
       gain.connect(audioCtx.destination);
       osc.start(now);
-      osc.stop(now + 1.6);
-    } catch {
-      // Ignore
-    }
+      osc.stop(now + 1.35);
+    } catch {}
   }
 
   function playQuillTick() {
     if (!settings.soundEnabled || !audioCtx) return;
     try {
       const now = audioCtx.currentTime;
-      const bufferSize = Math.floor(audioCtx.sampleRate * 0.028);
+      const bufferSize = Math.floor(audioCtx.sampleRate * 0.026);
       const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
       const data = buffer.getChannelData(0);
-      for (let i = 0; i < bufferSize; i++) {
-        data[i] = (Math.random() * 2 - 1) * (1 - i / bufferSize) * 0.14;
-      }
+      for (let i = 0; i < bufferSize; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / bufferSize) * 0.14;
       const source = audioCtx.createBufferSource();
       source.buffer = buffer;
-
       const filter = audioCtx.createBiquadFilter();
       filter.type = "bandpass";
       filter.frequency.value = 1750 + Math.random() * 1050;
       filter.Q.value = 2.6;
-
       const gain = audioCtx.createGain();
-      gain.gain.setValueAtTime(0.055, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.028);
-
+      gain.gain.setValueAtTime(0.052, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.026);
       source.connect(filter);
       filter.connect(gain);
       gain.connect(audioCtx.destination);
       source.start(now);
-    } catch {
-      // Ignore
-    }
+    } catch {}
   }
 
   function playPageRustle() {
@@ -288,10 +221,7 @@ Safety & Integrity (non-negotiable):
       const bufferSize = Math.floor(audioCtx.sampleRate * 0.28);
       const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
       const data = buffer.getChannelData(0);
-      for (let i = 0; i < bufferSize; i++) {
-        const env = Math.sin((i / bufferSize) * Math.PI);
-        data[i] = (Math.random() * 2 - 1) * env * 0.12;
-      }
+      for (let i = 0; i < bufferSize; i++) data[i] = (Math.random() * 2 - 1) * Math.sin((i / bufferSize) * Math.PI) * 0.12;
       const source = audioCtx.createBufferSource();
       source.buffer = buffer;
       const filter = audioCtx.createBiquadFilter();
@@ -300,9 +230,7 @@ Safety & Integrity (non-negotiable):
       source.connect(filter);
       filter.connect(audioCtx.destination);
       source.start(now);
-    } catch {
-      // Ignore
-    }
+    } catch {}
   }
 
   function updateSoundIcon() {
@@ -339,12 +267,6 @@ Safety & Integrity (non-negotiable):
       closeDiaryBtn.hidden = false;
       requestAnimationFrame(() => {
         openBook.classList.add("revealed");
-        if (!livingSurface.dataset.initialized) {
-          livingSurface.dataset.initialized = "true";
-          const openingLine = getOpeningGreeting();
-          const openingEl = livingSurface.querySelector(".riddle-ink");
-          typeInkText(openingEl, openingLine, 30);
-        }
         userInput.focus();
       });
     }, 520);
@@ -371,14 +293,24 @@ Safety & Integrity (non-negotiable):
   });
   closeDiaryBtn.addEventListener("click", closeTheDiary);
 
-  // ---------- Mood Selection (Shifts Chamber Aura) ----------
+  // ---------- Left Page: Blank by default / Toggle Kept Ink ----------
+
+  toggleMemoriesBtn.addEventListener("click", () => {
+    playPageRustle();
+    memoriesOpen = !memoriesOpen;
+    blankLeafMark.hidden = memoriesOpen;
+    memoryDrawer.hidden = !memoriesOpen;
+    toggleMemoriesBtn.textContent = memoriesOpen ? "Return to blank leaf" : "Turn back to kept ink";
+  });
+
+  // ---------- Mood Dots ----------
 
   moodChips.addEventListener("click", (e) => {
-    const chip = e.target.closest(".mood-chip");
+    const chip = e.target.closest(".mood-dot");
     if (!chip) return;
     const mood = chip.dataset.mood;
     const wasActive = chip.classList.contains("active");
-    moodChips.querySelectorAll(".mood-chip").forEach((c) => c.classList.remove("active"));
+    moodChips.querySelectorAll(".mood-dot").forEach((c) => c.classList.remove("active"));
     if (wasActive) {
       currentMood = "";
       document.body.dataset.mood = "neutral";
@@ -389,90 +321,132 @@ Safety & Integrity (non-negotiable):
     }
   });
 
-  // ---------- New Clean Leaf ----------
+  // ---------- Hover to Linger / Typing Fades Reply ----------
 
-  newLeafBtn.addEventListener("click", () => {
-    if (isWriting) return;
-    playPageRustle();
-    livingSurface.innerHTML = `<div class="diary-opening"><p class="riddle-ink"></p></div>`;
-    const p = livingSurface.querySelector(".riddle-ink");
-    diaryStatus.textContent = "A fresh leaf";
-    typeInkText(p, "A clean page lies before you. Tell me what occupies your mind now.", 28);
-    userInput.focus();
+  inkManifest.addEventListener("mouseenter", () => {
+    if (phase === "lingering") {
+      isHoveringReply = true;
+      clearFadeTimer();
+    }
   });
 
-  // ---------- Writing & Ink Absorption Flow ----------
+  inkManifest.addEventListener("mouseleave", () => {
+    if (phase === "lingering") {
+      isHoveringReply = false;
+      scheduleReplyFade(turnToken, 2800);
+    }
+  });
+
+  userInput.addEventListener("input", () => {
+    // Just like Harry starting to scribble back while Riddle's words fade away:
+    if (phase === "lingering" && userInput.value.length > 0) {
+      clearFadeTimer();
+      fadeReplyOut(turnToken, 700);
+    }
+  });
 
   userInput.addEventListener("keydown", (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+    if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       inkForm.requestSubmit();
     }
   });
 
+  sendInkBtn.addEventListener("click", () => {
+    inkForm.requestSubmit();
+  });
+
+  // ---------- THE CANONICAL VANISHING-INK SEQUENCE ----------
+
   inkForm.addEventListener("submit", async (e) => {
     e.preventDefault();
-    if (isWriting) return;
+    if (phase === "shining" || phase === "sucking" || phase === "waiting" || phase === "oozing") return;
 
     const rawText = userInput.value.trim();
     if (!rawText) return;
 
     ensureAudio();
     startAmbientDrone();
-    isWriting = true;
+
+    // Cancel any lingering reply cleanly
+    clearFadeTimer();
+    const myToken = ++turnToken;
+
+    // Reset input & hide form so the user's ink owns the blank page
+    userInput.value = "";
+    inkForm.classList.add("concealed");
+    inkForm.classList.remove("docked");
     sendInkBtn.disabled = true;
-    diaryStatus.textContent = "The ink is sinking...";
+
+    const isCrisis = detectCrisis(rawText);
+    if (isCrisis) supportNote.hidden = false;
+
+    // Fire LLM request immediately in the background while ink shines & sinks!
+    const replyPromise = generateDiaryReply(rawText, isCrisis);
+
+    // STEP 1: User's ink shines brightly on the blank paper for EXACTLY 2.0 seconds
+    phase = "shining";
+    diaryStatus.textContent = "";
+    resetManifestClasses();
+    inkManifest.hidden = false;
+    inkManifest.textContent = rawText;
+    void inkManifest.offsetWidth;
+    inkManifest.classList.add("user-shining");
+
+    await wait(2000);
+    if (myToken !== turnToken) return;
+
+    // STEP 2: Ink is sucked down into the parchment & vanishes without a trace
+    phase = "sucking";
     if (quillGroup) quillGroup.classList.add("stirring");
     playInkSinkChime();
-
-    // Release golden-sepia vapor particles from the writing area
     spawnInkVapor();
+    inkManifest.classList.remove("user-shining");
+    void inkManifest.offsetWidth;
+    inkManifest.classList.add("ink-sucking");
 
-    // Capture text onto fading overlay & clear textarea
-    inkOverlay.textContent = rawText;
-    inkOverlay.classList.remove("sinking");
-    void inkOverlay.offsetWidth;
-    inkOverlay.classList.add("sinking");
+    await wait(1180);
+    if (myToken !== turnToken) return;
 
-    userInput.value = "";
-    userInput.disabled = true;
+    // Page is now utterly blank for a breathless beat
+    resetManifestClasses();
+    inkManifest.textContent = "";
+    inkManifest.hidden = true;
+    phase = "waiting";
 
-    // Quiet crisis check
-    const isCrisis = detectCrisis(rawText);
-    if (isCrisis) {
-      supportNote.hidden = false;
-    }
+    // Wait for the diary's reply (usually already finished during the 3.2s window!)
+    const replyText = await replyPromise;
+    if (myToken !== turnToken) return;
 
-    const replyPromise = generateDiaryReply(rawText, isCrisis);
-    await wait(1220);
+    await wait(420);
+    if (myToken !== turnToken) return;
 
-    const ghost = document.createElement("p");
-    ghost.className = "entry-user-ghost entry-fade-in";
-    ghost.textContent = rawText;
-    livingSurface.appendChild(ghost);
-    scrollLivingSurface();
-
+    // Subtle ink blot & golden ring bloom before the words ooze out
     inkBlot.classList.remove("bloom");
     inkShimmerRing.classList.remove("pulse");
     void inkBlot.offsetWidth;
     inkBlot.classList.add("bloom");
     inkShimmerRing.classList.add("pulse");
-    diaryStatus.textContent = "The diary answers...";
 
-    const replyText = await replyPromise;
+    await wait(280);
+    if (myToken !== turnToken) return;
 
-    await wait(360);
-    const replyEl = document.createElement("p");
-    replyEl.className = "entry-riddle";
-    livingSurface.appendChild(replyEl);
+    // STEP 3: Diary's reply oozes back out of the blank page
+    phase = "oozing";
+    resetManifestClasses();
+    inkManifest.hidden = false;
+    inkManifest.classList.add("riddle-oozing");
 
-    await typeInkText(replyEl, replyText, 27);
+    await oozeInkText(inkManifest, replyText, 30, myToken);
+    if (myToken !== turnToken) return;
 
+    // Save quietly to left-page kept memory ledger
+    const now = new Date();
     const entry = {
       id: Date.now(),
-      timestamp: new Date().toISOString(),
-      dateLabel: formatOldDate(),
-      mood: currentMood || "unmarked",
+      timestamp: now.toISOString(),
+      dateLabel: `${now.getDate()} ${now.toLocaleString("en-GB", { month: "short" })}`,
+      mood: currentMood || "kept",
       userText: rawText,
       replyText,
     };
@@ -481,44 +455,87 @@ Safety & Integrity (non-negotiable):
     saveJSON(STORAGE_KEY, entries);
     renderMemoryLog();
 
-    inkOverlay.classList.remove("sinking");
-    inkOverlay.textContent = "";
-    userInput.disabled = false;
-    sendInkBtn.disabled = false;
     if (quillGroup) quillGroup.classList.remove("stirring");
-    diaryStatus.textContent = "The page waits";
-    isWriting = false;
+
+    // STEP 4: Reply lingers just long enough to read, and user can immediately scribble back!
+    phase = "lingering";
+    sendInkBtn.disabled = false;
+    inkForm.classList.remove("concealed");
+    inkForm.classList.add("docked");
+    userInput.placeholder = "Write back before the words fade...";
     userInput.focus();
+
+    // Reading time scales with reply length: 4.5s – 11s
+    const lingerMs = Math.min(11000, Math.max(4500, replyText.length * 68));
+    if (!isHoveringReply) {
+      scheduleReplyFade(myToken, lingerMs);
+    }
   });
 
-  dismissSupportBtn.addEventListener("click", () => {
-    supportNote.hidden = true;
-  });
+  function scheduleReplyFade(token, delayMs) {
+    clearFadeTimer();
+    fadeTimer = setTimeout(() => {
+      if (token !== turnToken || phase !== "lingering" || isHoveringReply) return;
+      fadeReplyOut(token, 1150);
+    }, delayMs);
+  }
 
-  // ---------- Wet-to-Dry Ink Calligraphy Reveal ----------
+  function fadeReplyOut(token, durationMs = 1150) {
+    if (token !== turnToken) return;
+    phase = "fading";
+    inkManifest.classList.add("ink-fading");
 
-  function typeInkText(el, text, baseDelay = 28) {
+    setTimeout(() => {
+      if (token !== turnToken) return;
+      resetManifestClasses();
+      inkManifest.textContent = "";
+      inkManifest.hidden = true;
+      inkForm.classList.remove("docked");
+      inkForm.classList.remove("concealed");
+      userInput.placeholder = "Write upon the blank page...";
+      phase = "idle";
+      diaryStatus.textContent = "";
+    }, durationMs);
+  }
+
+  function clearFadeTimer() {
+    if (fadeTimer) {
+      clearTimeout(fadeTimer);
+      fadeTimer = null;
+    }
+  }
+
+  function resetManifestClasses() {
+    inkManifest.classList.remove("user-shining", "ink-sucking", "riddle-oozing", "ink-fading");
+  }
+
+  // ---------- Oozing Ink Letter-by-Letter Reveal ----------
+
+  function oozeInkText(el, text, baseDelay = 30, token) {
     return new Promise((resolve) => {
       el.innerHTML = "";
       let idx = 0;
 
       function step() {
+        if (token !== turnToken) {
+          resolve();
+          return;
+        }
         if (idx >= text.length) {
           resolve();
           return;
         }
         const ch = text[idx++];
         const span = document.createElement("span");
-        span.className = "ink-char-wet";
+        span.className = "ink-char-ooze";
         span.textContent = ch;
         el.appendChild(span);
 
         if (ch !== " " && idx % 2 === 0) playQuillTick();
-        scrollLivingSurface();
 
         let delay = baseDelay + Math.random() * 18;
-        if (ch === "." || ch === "?" || ch === "!") delay += 260;
-        else if (ch === "," || ch === ";" || ch === "—") delay += 130;
+        if (ch === "." || ch === "?" || ch === "!") delay += 250;
+        else if (ch === "," || ch === ";" || ch === "—") delay += 120;
 
         setTimeout(step, delay);
       }
@@ -527,29 +544,11 @@ Safety & Integrity (non-negotiable):
     });
   }
 
-  function scrollLivingSurface() {
-    livingSurface.scrollTop = livingSurface.scrollHeight;
-  }
+  dismissSupportBtn.addEventListener("click", () => {
+    supportNote.hidden = true;
+  });
 
-  // ---------- Persona & Multi-Layer LLM Integration ----------
-
-  function getOpeningGreeting() {
-    const name = settings.userName.trim();
-    const hour = new Date().getHours();
-    const timePhrase =
-      hour < 5
-        ? "You are awake at an unquiet hour"
-        : hour < 12
-          ? "Good morning"
-          : hour < 18
-            ? "You have found your way to the page"
-            : "Good evening";
-
-    if (name) {
-      return `${timePhrase}, ${name}. I am listening. Write whatever has refused to leave your mind, and we shall look at it together.`;
-    }
-    return `${timePhrase}. My name is Tom Riddle—though tonight, this page belongs to your thoughts. Write plainly; what weighs on you?`;
-  }
+  // ---------- LLM Request (Secure Serverless /api/diary) ----------
 
   function detectCrisis(text) {
     return /\b(kill myself|end my life|suicide|suicidal|want to die|better off dead|hurt myself|self[- ]harm|cut myself|no reason to live|can't go on)\b/i.test(
@@ -559,7 +558,7 @@ Safety & Integrity (non-negotiable):
 
   async function generateDiaryReply(userText, isCrisis) {
     if (isCrisis) {
-      return "Pause for a moment, and let me speak plainly without riddle or shadow. What you are carrying right now sounds unbearably heavy, and you do not have to endure it alone behind a closed book. Please reach out to someone you trust—or one of the real voices listed just below this page—right now. Stay here tonight.";
+      return "Pause for a moment, and let me speak plainly without shadow or riddle. What you are carrying sounds unbearably heavy, and you do not have to endure it alone behind a closed book. Please reach out to someone you trust—or one of the real voices listed just below this page—right now. Stay here tonight.";
     }
 
     const recentHistory = entries
@@ -570,7 +569,6 @@ Safety & Integrity (non-negotiable):
         { role: "assistant", text: e.replyText },
       ]);
 
-    // 1. Secure serverless endpoint (/api/diary on Vercel)
     try {
       const res = await fetch("/api/diary", {
         method: "POST",
@@ -584,17 +582,12 @@ Safety & Integrity (non-negotiable):
       });
       if (res.ok) {
         const data = await res.json();
-        if (data.reply) {
-          serverLLM.available = true;
-          updateModeBadge();
-          return data.reply;
-        }
+        if (data.reply) return data.reply;
       }
     } catch {
-      // Fall through gracefully
+      // Graceful offline fallback
     }
 
-    // 2. Built-in poetic offline persona fallback
     return buildOfflineRiddleReply(userText);
   }
 
@@ -603,73 +596,27 @@ Safety & Integrity (non-negotiable):
     const name = settings.userName.trim();
     const addr = name ? `, ${name}` : "";
 
-    const buckets = [
-      {
-        match: /\b(anxious|anxiety|panic|worry|worried|nervous|racing|overthink|scared|afraid|fear)\b/,
-        replies: [
-          `I see. Fear has a tedious habit of speaking faster than the truth${addr}. Separate the catastrophe your mind is rehearsing from the quiet room you are actually sitting in—what single thing is truly in front of you tonight?`,
-          `An anxious mind behaves much like a draft beneath a locked door—relentless, loud, yet rarely as solid as it sounds. Draw one slow breath and name just the first thread that began unravelling.`,
-          `Go on. When thoughts race ahead like that, they starve the present moment of air. If you left tomorrow's worries outside this page for ten minutes, what would you notice right now?`,
-        ],
-      },
-      {
-        match: /\b(sad|cry|crying|depressed|empty|hollow|numb|heavy|grief|miss|heartbreak|broken)\b/,
-        replies: [
-          `That is a heavy thing to carry in silence${addr}. You need not pretend to be brisk or unaffected here; sorrow deserves room to breathe before it can loosen its grip. Tell me what feels heaviest about it just now.`,
-          `I understand. Emptiness can feel colder than sharp pain, for it leaves nothing to argue with. Stay with the small things for a moment—when did this weight first settle upon you?`,
-          `It takes no small courage to put grief into ink. We do not have to mend everything in a single evening; simply let me know what you wish someone had understood about today.`,
-        ],
-      },
-      {
-        match: /\b(alone|lonely|isolated|nobody|no one|ignored|left out|misunderstood)\b/,
-        replies: [
-          `Loneliness is strangely sharpest when one feels unseen even among other people. Your words are read here without haste or mockery. Is there one person in your waking life you have been hesitating to reach out to?`,
-          `I hear you${addr}. To feel misunderstood is exhausting—it tempts one to withdraw entirely. Yet not everyone you meet will listen carelessly; what part of you most longs to be heard?`,
-        ],
-      },
-      {
-        match: /\b(tired|exhausted|burnout|burnt out|sleep|insomnia|drained|weary|can't focus)\b/,
-        replies: [
-          `You sound worn thin${addr}. Even the sharpest mind turns brittle when denied rest, and not every battle is meant to be fought past midnight. What could wait until morning without truly breaking?`,
-          `Weariness often masquerades as failure, when in truth it is merely a debt of rest coming due. Give yourself permission to set the quill down soon—what has been asking too much of you lately?`,
-        ],
-      },
-      {
-        match: /\b(angry|anger|mad|furious|frustrated|annoyed|hate|unfair|resent)\b/,
-        replies: [
-          `There is a distinct edge to your ink tonight. Anger is rarely simple; beneath it usually sits a boundary crossed or a hope disappointed. Tell me plainly—what was taken lightly that mattered to you?`,
-          `I see. It is draining to hold irritation neatly behind a polite expression all day. Let it settle on the paper instead; what happened that struck the deepest nerve?`,
-        ],
-      },
-      {
-        match: /\b(lost|confused|stuck|purpose|future|decision|don't know|uncertain|overwhelmed)\b/,
-        replies: [
-          `Uncertainty feels far larger in the dark than it looks in daylight${addr}. You need not map the entire decade tonight—what is the smallest honest step that feels tolerable this week?`,
-          `Go on. Being caught between two roads often means you are paying close attention to what matters. If you set aside everyone else's expectations for a single minute, which direction draws you?`,
-        ],
-      },
-      {
-        match: /\b(happy|good|better|calm|relieved|grateful|proud|peace|glad)\b/,
-        replies: [
-          `How rare—and welcome—to see steadier ink upon these pages${addr}. Mark this moment well; lighter days deserve as much remembrance as the stormier ones. What helped bring this bit of calm?`,
-          `I am glad to read that. Quiet relief is worth savouring without waiting for it to vanish. Tell me what went right today.`,
-        ],
-      },
-    ];
-
-    for (const bucket of buckets) {
-      if (bucket.match.test(t)) return pickRandom(bucket.replies);
+    if (/\b(hello|hi|hey|my name is|who are you)\b/.test(t)) {
+      return `Hello${addr}. My name is Tom Riddle. How did you come by my diary—and what brings you to these pages tonight?`;
+    }
+    if (/\b(anxious|anxiety|panic|worry|worried|nervous|overthink|scared|afraid|fear)\b/.test(t)) {
+      return `I see. Fear speaks faster than truth${addr}. Separate what your mind is rehearsing from the quiet room around you—what single thing is truly in front of you tonight?`;
+    }
+    if (/\b(sad|cry|depressed|empty|hollow|numb|heavy|grief|miss|heartbreak|broken)\b/.test(t)) {
+      return `That is a heavy thing to carry in silence${addr}. You need not pretend to be untouched here. Tell me what lingers heaviest just now.`;
+    }
+    if (/\b(tired|exhausted|burnout|sleep|insomnia|drained|weary)\b/.test(t)) {
+      return `You sound worn thin${addr}. Not every burden is meant to be carried past midnight. What could wait until morning without breaking?`;
     }
 
     return pickRandom([
-      `I see. Go on${addr}—there is usually more beneath the first sentence than we admit aloud. What part of this lingers longest when the room goes quiet?`,
-      `You need not tidy your thoughts before writing them here. Read back what you just offered—if a close friend had written those exact words, what gentle thing would you tell them?`,
-      `Curious how much lighter a tangled thought becomes once the ink holds it instead of your mind. Tell me a little more about what led up to today.`,
-      `I am listening carefully. Do not hurry past what feels small; the smallest splinters often ache the longest. What else is sitting just behind that?`,
+      `I see. Go on${addr}—there is usually more beneath the first line than we admit aloud. What lingers longest when the room goes quiet?`,
+      `Lucky that some thoughts can be held in something quieter than memory. Tell me more of what led you here tonight.`,
+      `I am listening carefully. Do not hurry past what feels small; the smallest splinters often ache the longest.`,
     ]);
   }
 
-  // ---------- Memory Log ----------
+  // ---------- Memory Ledger (Hidden on left page until flipped open) ----------
 
   function renderMemoryLog() {
     memoryLog.querySelectorAll(".memory-item").forEach((n) => n.remove());
@@ -682,13 +629,11 @@ Safety & Integrity (non-negotiable):
     entries.slice(0, 20).forEach((entry) => {
       const item = document.createElement("div");
       item.className = "memory-item";
-      item.title = "Revisit this memory";
+      item.title = "Let this memory resurface briefly";
 
       const meta = document.createElement("div");
       meta.className = "memory-item-meta";
-      meta.innerHTML = `<span>${escapeHTML(entry.dateLabel)}</span><span>${escapeHTML(
-        entry.mood !== "unmarked" ? entry.mood : "kept"
-      )}</span>`;
+      meta.innerHTML = `<span>${escapeHTML(entry.dateLabel)}</span><span>${escapeHTML(entry.mood)}</span>`;
 
       const preview = document.createElement("div");
       preview.className = "memory-item-preview";
@@ -697,19 +642,22 @@ Safety & Integrity (non-negotiable):
       item.appendChild(meta);
       item.appendChild(preview);
 
-      item.addEventListener("click", () => {
-        if (isWriting) return;
+      // Clicking a kept memory makes Riddle's reply briefly ooze back out and fade again!
+      item.addEventListener("click", async () => {
+        if (phase === "shining" || phase === "sucking" || phase === "waiting" || phase === "oozing") return;
         playPageRustle();
-        livingSurface.innerHTML = "";
-        const g = document.createElement("p");
-        g.className = "entry-user-ghost entry-fade-in";
-        g.textContent = entry.userText;
-        const r = document.createElement("p");
-        r.className = "entry-riddle entry-fade-in";
-        r.textContent = entry.replyText;
-        livingSurface.appendChild(g);
-        livingSurface.appendChild(r);
-        diaryStatus.textContent = `Remembered — ${entry.dateLabel}`;
+        clearFadeTimer();
+        const myToken = ++turnToken;
+        phase = "oozing";
+        resetManifestClasses();
+        inkManifest.hidden = false;
+        inkManifest.classList.add("riddle-oozing");
+        inkForm.classList.add("docked");
+        inkForm.classList.remove("concealed");
+        await oozeInkText(inkManifest, entry.replyText, 24, myToken);
+        if (myToken !== turnToken) return;
+        phase = "lingering";
+        scheduleReplyFade(myToken, 6500);
       });
 
       memoryLog.appendChild(item);
@@ -723,7 +671,6 @@ Safety & Integrity (non-negotiable):
     candleToggle.checked = settings.candleFlicker !== false;
     candleGlow.classList.toggle("paused", !candleToggle.checked);
     document.body.classList.toggle("still-atmosphere", !candleToggle.checked);
-    updateModeBadge();
     updateSoundIcon();
   }
 
@@ -731,15 +678,8 @@ Safety & Integrity (non-negotiable):
     applySettingsUI();
     settingsModal.hidden = false;
   });
-
-  closeSettingsBtn.addEventListener("click", () => {
-    settingsModal.hidden = true;
-  });
-
-  settingsModal.addEventListener("click", (e) => {
-    if (e.target === settingsModal) settingsModal.hidden = true;
-  });
-
+  closeSettingsBtn.addEventListener("click", () => { settingsModal.hidden = true; });
+  settingsModal.addEventListener("click", (e) => { if (e.target === settingsModal) settingsModal.hidden = true; });
   saveSettingsBtn.addEventListener("click", () => {
     settings.userName = userNameInput.value.trim();
     settings.candleFlicker = candleToggle.checked;
@@ -747,17 +687,17 @@ Safety & Integrity (non-negotiable):
     applySettingsUI();
     settingsModal.hidden = true;
   });
-
   clearHistoryBtn.addEventListener("click", () => {
+    clearFadeTimer();
+    turnToken++;
     entries = [];
     saveJSON(STORAGE_KEY, entries);
     renderMemoryLog();
-    livingSurface.innerHTML = `<div class="diary-opening"><p class="riddle-ink"></p></div>`;
-    typeInkText(
-      livingSurface.querySelector(".riddle-ink"),
-      "The past pages have been reduced to ash. Only the blank leaf remains.",
-      28
-    );
+    resetManifestClasses();
+    inkManifest.textContent = "";
+    inkManifest.hidden = true;
+    inkForm.classList.remove("docked", "concealed");
+    phase = "idle";
     settingsModal.hidden = true;
   });
 
@@ -766,17 +706,17 @@ Safety & Integrity (non-negotiable):
   function spawnInkVapor() {
     if (!rightPage) return;
     const rect = rightPage.getBoundingClientRect();
-    const baseY = rect.bottom - 140;
-    for (let i = 0; i < 28; i++) {
+    const centerY = rect.top + rect.height * 0.48;
+    for (let i = 0; i < 36; i++) {
       inkVaporParticles.push({
-        x: rect.left + 44 + Math.random() * (rect.width - 88),
-        y: baseY + Math.random() * 48,
+        x: rect.left + 48 + Math.random() * (rect.width - 96),
+        y: centerY + (Math.random() - 0.5) * 90,
         vx: (Math.random() - 0.5) * 0.65,
-        vy: -(Math.random() * 1.15 + 0.35),
-        r: Math.random() * 2.6 + 1.1,
+        vy: -(Math.random() * 1.15 + 0.3),
+        r: Math.random() * 2.5 + 1.0,
         life: 1,
-        decay: Math.random() * 0.012 + 0.008,
-        gold: Math.random() > 0.45,
+        decay: Math.random() * 0.013 + 0.008,
+        gold: Math.random() > 0.42,
       });
     }
   }
@@ -785,105 +725,65 @@ Safety & Integrity (non-negotiable):
     const canvas = document.getElementById("magicCanvas");
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
-    let width = 0;
-    let height = 0;
+    let width = 0, height = 0;
     const motes = [];
-
-    function resize() {
-      width = canvas.width = window.innerWidth;
-      height = canvas.height = window.innerHeight;
-    }
+    function resize() { width = canvas.width = window.innerWidth; height = canvas.height = window.innerHeight; }
     resize();
     window.addEventListener("resize", resize);
-
     for (let i = 0; i < 48; i++) {
       motes.push({
-        x: Math.random() * width,
-        y: Math.random() * height,
+        x: Math.random() * width, y: Math.random() * height,
         r: Math.random() * 1.6 + 0.4,
-        vx: (Math.random() - 0.5) * 0.18,
-        vy: -(Math.random() * 0.22 + 0.04),
-        a: Math.random() * 0.46 + 0.08,
-        phase: Math.random() * Math.PI * 2,
+        vx: (Math.random() - 0.5) * 0.18, vy: -(Math.random() * 0.22 + 0.04),
+        a: Math.random() * 0.46 + 0.08, phase: Math.random() * Math.PI * 2,
       });
     }
-
     function draw() {
       ctx.clearRect(0, 0, width, height);
       const emberRGB = getComputedStyle(document.body).getPropertyValue("--ember-rgb").trim() || "255, 198, 112";
-
-      // Ambient drifting dust & candle embers
       for (const m of motes) {
         if (settings.candleFlicker !== false) {
           m.phase += 0.025;
           m.x += m.vx + Math.sin(m.phase) * 0.08;
           m.y += m.vy;
         }
-        if (m.y < -8) {
-          m.y = height + 8;
-          m.x = Math.random() * width;
-        }
+        if (m.y < -8) { m.y = height + 8; m.x = Math.random() * width; }
         if (m.x < -8) m.x = width + 8;
         if (m.x > width + 8) m.x = -8;
-
         const twinkle = 0.72 + Math.sin(m.phase) * 0.28;
         ctx.beginPath();
-        ctx.arc(m.x, m.y, m.r, 0
-          , Math.PI * 2);
+        ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
         ctx.fillStyle = `rgba(${emberRGB}, ${m.a * twinkle})`;
         ctx.fill();
       }
-
-      // Ink vapor curls rising when user offers words to the page
       for (let i = inkVaporParticles.length - 1; i >= 0; i--) {
         const p = inkVaporParticles[i];
         p.x += p.vx + Math.sin(p.life * 8) * 0.35;
         p.y += p.vy;
         p.life -= p.decay;
-        if (p.life <= 0) {
-          inkVaporParticles.splice(i, 1);
-          continue;
-        }
+        if (p.life <= 0) { inkVaporParticles.splice(i, 1); continue; }
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.r * (1.2 - p.life * 0.4), 0, Math.PI * 2);
-        ctx.fillStyle = p.gold
-          ? `rgba(${emberRGB}, ${p.life * 0.55})`
-          : `rgba(28, 18, 10, ${p.life * 0.42})`;
+        ctx.fillStyle = p.gold ? `rgba(${emberRGB}, ${p.life * 0.56})` : `rgba(28, 18, 10, ${p.life * 0.46})`;
         ctx.fill();
       }
-
       requestAnimationFrame(draw);
     }
-
     draw();
   }
 
   // ---------- Helpers ----------
-
-  function wait(ms) {
-    return new Promise((r) => setTimeout(r, ms));
-  }
-  function pickRandom(arr) {
-    return arr[Math.floor(Math.random() * arr.length)];
-  }
+  function wait(ms) { return new Promise((r) => setTimeout(r, ms)); }
+  function pickRandom(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
   function escapeHTML(str) {
     return String(str).replace(/[&<>"']/g, (ch) =>
       ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch])
     );
   }
   function loadJSON(key, fallback) {
-    try {
-      const raw = localStorage.getItem(key);
-      return raw ? JSON.parse(raw) : fallback;
-    } catch {
-      return fallback;
-    }
+    try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : fallback; } catch { return fallback; }
   }
   function saveJSON(key, val) {
-    try {
-      localStorage.setItem(key, JSON.stringify(val));
-    } catch {
-      // Ignore storage quota errors
-    }
+    try { localStorage.setItem(key, JSON.stringify(val)); } catch {}
   }
 })();
