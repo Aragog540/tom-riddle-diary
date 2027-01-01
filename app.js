@@ -10,6 +10,7 @@
    ===================================================================== */
 
 import { createDiaryScene } from "./scene3d.js";
+import { EnchantedMusicBox } from "./music.js";
 
 const STORAGE_KEY = "riddle_diary_entries_v1";
 const SETTINGS_KEY = "riddle_diary_settings_v1";
@@ -53,7 +54,7 @@ let entries = loadJSON(STORAGE_KEY, []);
 let settings = loadJSON(SETTINGS_KEY, {
   userName: "",
   candleFlicker: true,
-  soundEnabled: false,
+  soundEnabled: true,
 });
 let currentMood = "";
 let phase = "idle"; // "idle" | "shining" | "sucking" | "waiting" | "oozing" | "lingering" | "fading"
@@ -64,6 +65,7 @@ let fadeTimer = null;
 let audioCtx = null;
 let ambientGain = null;
 let ambientStarted = false;
+const musicBox = new EnchantedMusicBox();
 
 // Initialize real Three.js 3D Desk!
 const scene3D = createDiaryScene(sceneCanvas, {
@@ -118,11 +120,16 @@ function ensureAudio() {
     const Ctx = window.AudioContext || window.webkitAudioContext;
     audioCtx = new Ctx();
   }
-  if (audioCtx && audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+  if (audioCtx) {
+    musicBox.init(audioCtx);
+    if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+  }
 }
 
 function startAmbientDrone() {
-  if (!audioCtx || ambientStarted) return;
+  if (!audioCtx) return;
+  musicBox.setEnabled(Boolean(settings.soundEnabled));
+  if (ambientStarted) return;
   try {
     ambientStarted = true;
     const len = audioCtx.sampleRate * 3;
@@ -142,7 +149,7 @@ function startAmbientDrone() {
     filter.type = "lowpass";
     filter.frequency.value = 340;
     ambientGain = audioCtx.createGain();
-    ambientGain.gain.value = settings.soundEnabled ? 0.08 : 0;
+    ambientGain.gain.value = settings.soundEnabled ? 0.05 : 0;
     noise.connect(filter);
     filter.connect(ambientGain);
     ambientGain.connect(audioCtx.destination);
@@ -151,8 +158,9 @@ function startAmbientDrone() {
 }
 
 function syncAmbientVolume() {
+  musicBox.setEnabled(Boolean(settings.soundEnabled));
   if (!ambientGain || !audioCtx) return;
-  ambientGain.gain.setTargetAtTime(settings.soundEnabled ? 0.08 : 0, audioCtx.currentTime, 0.25);
+  ambientGain.gain.setTargetAtTime(settings.soundEnabled ? 0.05 : 0, audioCtx.currentTime, 0.25);
 }
 
 function playInkSinkChime() {
