@@ -79,9 +79,10 @@ module.exports = async function handler(req, res) {
     let reply = "";
 
     if (provider === "gemini") {
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(
-        process.env.GEMINI_API_KEY
-      )}`;
+      const modelsToTry = [
+        process.env.GEMINI_MODEL || "gemini-3.5-flash-lite",
+        "gemini-3.1-flash-lite",
+      ];
 
       const contents = [
         ...history.map((h) => ({
@@ -91,23 +92,41 @@ module.exports = async function handler(req, res) {
         { role: "user", parts: [{ text: userPrompt }] },
       ];
 
-      const upstream = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
-          contents,
-          generationConfig: { temperature: 0.78, maxOutputTokens: 220 },
-        }),
-      });
+      let lastErr = "";
+      for (const model of modelsToTry) {
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+          model
+        )}:generateContent?key=${encodeURIComponent(process.env.GEMINI_API_KEY)}`;
 
-      if (!upstream.ok) {
-        const errText = await upstream.text();
-        return res.status(502).json({ error: "Gemini API error", details: errText.slice(0, 300) });
+        const upstream = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+            contents,
+            generationConfig: { temperature: 0.78, maxOutputTokens: 320 },
+          }),
+        });
+
+        if (!upstream.ok) {
+          lastErr = await upstream.text();
+          continue;
+        }
+
+        const data = await upstream.json();
+        const candidate = data?.candidates?.[0]?.content?.parts
+          ?.map((p) => p.text || "")
+          .join("")
+          .trim();
+        if (candidate) {
+          reply = candidate;
+          break;
+        }
       }
 
-      const data = await upstream.json();
-      reply = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "";
+      if (!reply) {
+        return res.status(502).json({ error: "Gemini API error", details: lastErr.slice(0, 300) });
+      }
     } else if (provider === "groq") {
       const messages = [
         { role: "system", content: SYSTEM_PROMPT },

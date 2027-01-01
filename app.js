@@ -64,15 +64,12 @@ Safety & Integrity (non-negotiable):
   const saveSettingsBtn = document.getElementById("saveSettingsBtn");
   const clearHistoryBtn = document.getElementById("clearHistoryBtn");
   const userNameInput = document.getElementById("userNameInput");
-  const apiKeyInput = document.getElementById("apiKeyInput");
   const candleToggle = document.getElementById("candleToggle");
-  const serverStatusNote = document.getElementById("serverStatusNote");
 
   // State
   let entries = loadJSON(STORAGE_KEY, []);
   let settings = loadJSON(SETTINGS_KEY, {
     userName: "",
-    apiKey: "",
     candleFlicker: true,
     soundEnabled: false,
   });
@@ -92,10 +89,10 @@ Safety & Integrity (non-negotiable):
       day % 10 === 1 && day !== 11
         ? "st"
         : day % 10 === 2 && day !== 12
-        ? "nd"
-        : day % 10 === 3 && day !== 13
-        ? "rd"
-        : "th";
+          ? "nd"
+          : day % 10 === 3 && day !== 13
+            ? "rd"
+            : "th";
     const month = date.toLocaleString("en-GB", { month: "long" });
     return `${day}${suffix} ${month}, ${date.getFullYear()}`;
   }
@@ -125,17 +122,12 @@ Safety & Integrity (non-negotiable):
 
   function updateModeBadge() {
     if (serverLLM.available) {
-      modeBadge.textContent = `Live Ink`;
-      modeBadge.title = `Connected via server (${serverLLM.provider})`;
-      modeBadge.classList.add("live");
-      serverStatusNote.textContent = `Live server connected via ${serverLLM.provider}. No personal key needed.`;
-    } else if (settings.apiKey?.trim()) {
-      modeBadge.textContent = "Live Ink";
-      modeBadge.title = "Connected via personal Gemini key";
+      modeBadge.textContent = "Listening";
+      modeBadge.title = "The diary is awake and listening";
       modeBadge.classList.add("live");
     } else {
       modeBadge.textContent = "Whisper Ink";
-      modeBadge.title = "Built-in reflective persona active (add a key or configure Vercel env vars for live LLM)";
+      modeBadge.title = "Built-in reflective voice active";
       modeBadge.classList.remove("live");
     }
   }
@@ -190,7 +182,7 @@ Safety & Integrity (non-negotiable):
       audioCtx = new Ctx();
     }
     if (audioCtx && audioCtx.state === "suspended") {
-      audioCtx.resume().catch(() => {});
+      audioCtx.resume().catch(() => { });
     }
   }
 
@@ -548,10 +540,10 @@ Safety & Integrity (non-negotiable):
       hour < 5
         ? "You are awake at an unquiet hour"
         : hour < 12
-        ? "Good morning"
-        : hour < 18
-        ? "You have found your way to the page"
-        : "Good evening";
+          ? "Good morning"
+          : hour < 18
+            ? "You have found your way to the page"
+            : "Good evening";
 
     if (name) {
       return `${timePhrase}, ${name}. I am listening. Write whatever has refused to leave your mind, and we shall look at it together.`;
@@ -578,79 +570,32 @@ Safety & Integrity (non-negotiable):
         { role: "assistant", text: e.replyText },
       ]);
 
-    // 1. Prefer secure serverless endpoint (/api/diary on Vercel)
-    if (serverLLM.available) {
-      try {
-        const res = await fetch("/api/diary", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            message: userText,
-            mood: currentMood,
-            userName: settings.userName.trim(),
-            history: recentHistory,
-          }),
-        });
-        if (res.ok) {
-          const data = await res.json();
-          if (data.reply) return data.reply;
+    // 1. Secure serverless endpoint (/api/diary on Vercel)
+    try {
+      const res = await fetch("/api/diary", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: userText,
+          mood: currentMood,
+          userName: settings.userName.trim(),
+          history: recentHistory,
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.reply) {
+          serverLLM.available = true;
+          updateModeBadge();
+          return data.reply;
         }
-      } catch {
-        // Fall through gracefully
       }
+    } catch {
+      // Fall through gracefully
     }
 
-    // 2. Optional browser-stored Gemini API key fallback
-    if (settings.apiKey && settings.apiKey.trim()) {
-      try {
-        return await callGeminiDirect(userText, recentHistory);
-      } catch {
-        modeBadge.textContent = "Whisper Ink";
-        modeBadge.classList.remove("live");
-      }
-    }
-
-    // 3. Built-in poetic offline persona
+    // 2. Built-in poetic offline persona fallback
     return buildOfflineRiddleReply(userText);
-  }
-
-  async function callGeminiDirect(userText, history) {
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(
-      settings.apiKey.trim()
-    )}`;
-
-    const contents = [
-      ...history.map((h) => ({
-        role: h.role === "assistant" ? "model" : "user",
-        parts: [{ text: h.text }],
-      })),
-      {
-        role: "user",
-        parts: [
-          {
-            text: `${settings.userName.trim() ? `[User name: ${settings.userName.trim()}] ` : ""}${
-              currentMood ? `[Mood: ${currentMood}] ` : ""
-            }${userText}`,
-          },
-        ],
-      },
-    ];
-
-    const res = await fetch(endpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
-        contents,
-        generationConfig: { temperature: 0.78, maxOutputTokens: 220 },
-      }),
-    });
-
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = await res.json();
-    const text = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-    if (!text) throw new Error("Empty reply");
-    return text;
   }
 
   function buildOfflineRiddleReply(text) {
@@ -775,7 +720,6 @@ Safety & Integrity (non-negotiable):
 
   function applySettingsUI() {
     userNameInput.value = settings.userName || "";
-    apiKeyInput.value = settings.apiKey || "";
     candleToggle.checked = settings.candleFlicker !== false;
     candleGlow.classList.toggle("paused", !candleToggle.checked);
     document.body.classList.toggle("still-atmosphere", !candleToggle.checked);
@@ -798,7 +742,6 @@ Safety & Integrity (non-negotiable):
 
   saveSettingsBtn.addEventListener("click", () => {
     settings.userName = userNameInput.value.trim();
-    settings.apiKey = apiKeyInput.value.trim();
     settings.candleFlicker = candleToggle.checked;
     saveJSON(SETTINGS_KEY, settings);
     applySettingsUI();
@@ -885,7 +828,8 @@ Safety & Integrity (non-negotiable):
 
         const twinkle = 0.72 + Math.sin(m.phase) * 0.28;
         ctx.beginPath();
-        ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+        ctx.arc(m.x, m.y, m.r, 0
+          , Math.PI * 2);
         ctx.fillStyle = `rgba(${emberRGB}, ${m.a * twinkle})`;
         ctx.fill();
       }
