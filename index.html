@@ -6,7 +6,7 @@
   <title>T. M. Riddle — The Living Diary</title>
   <meta
     name="description"
-    content="An atmospheric, candlelit interactive diary inspired by classic dark-academia fantasy aesthetics—built as a calm, poetic reflective journaling companion."
+    content="An immersive 3D candlelit desk experience inspired by Tom Riddle's diary—write in ink, watch it vanish into the parchment, and let the page answer back."
   />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -15,348 +15,148 @@
     rel="stylesheet"
   />
   <link rel="stylesheet" href="styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+      }
+    }
+  </script>
 </head>
-<body data-mood="neutral">
-  <!-- ===== Atmospheric Candlelit Desk Scene ===== -->
-  <div class="desk-backdrop" aria-hidden="true"></div>
-  <div class="vignette-layer" aria-hidden="true"></div>
-  <div class="light-rays" aria-hidden="true"></div>
-  <div class="mist-layer mist-left" aria-hidden="true"></div>
-  <div class="mist-layer mist-right" aria-hidden="true"></div>
+<body data-mood="neutral" data-state="closed">
+  <!-- Full-Viewport Real 3D WebGL Desk & Diary -->
+  <canvas id="sceneCanvas" aria-label="3D candlelit desk with Tom Riddle's diary"></canvas>
 
-  <!-- Cursor-responsive warm candlelight halo -->
-  <div class="candle-glow" id="candleGlow" aria-hidden="true"></div>
-
-  <!-- Ambient brass candlesticks -->
-  <div class="candlestick candlestick-left parallax-layer" data-depth="18" aria-hidden="true">
-    <div class="flame-halo"></div>
-    <div class="flame">
-      <div class="flame-outer"></div>
-      <div class="flame-inner"></div>
-      <div class="flame-core"></div>
-    </div>
-    <div class="wick"></div>
-    <div class="wax-body">
-      <div class="wax-drip drip-1"></div>
-      <div class="wax-drip drip-2"></div>
-    </div>
-    <div class="brass-saucer"></div>
+  <!-- Loading veil (fades out the instant the 3D scene builds) -->
+  <div class="loading-veil" id="loadingVeil">
+    <div class="loading-text">Lighting the lantern...</div>
   </div>
 
-  <div class="candlestick candlestick-right parallax-layer" data-depth="14" aria-hidden="true">
-    <div class="flame-halo"></div>
-    <div class="flame flame-alt">
-      <div class="flame-outer"></div>
-      <div class="flame-inner"></div>
-      <div class="flame-core"></div>
+  <!-- Minimal Atmospheric HUD -->
+  <header class="hud-top">
+    <div class="brand-mark">
+      <span class="brand-title">Tom Riddle&rsquo;s Diary</span>
     </div>
-    <div class="wick"></div>
-    <div class="wax-body wax-body-short">
-      <div class="wax-drip drip-1"></div>
+
+    <div class="floating-controls">
+      <button
+        type="button"
+        class="icon-btn"
+        id="soundToggle"
+        title="Toggle ambient hearth & quill sound"
+        aria-label="Toggle ambient hearth and quill sound"
+        aria-pressed="false"
+      >
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5">
+          <path d="M11 5L6 9H2v6h4l5 4V5z" />
+          <path id="soundWaves" d="M15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14" opacity="0.25" />
+          <line id="soundMuteLine" x1="22" y1="9" x2="16" y2="15" />
+          <line id="soundMuteLine2" x1="16" y1="9" x2="22" y2="15" />
+        </svg>
+      </button>
+      <button
+        type="button"
+        class="icon-btn"
+        id="memoriesBtn"
+        title="Kept ink"
+        aria-label="View kept ink memories"
+        hidden
+      >
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5">
+          <path d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+        </svg>
+      </button>
+      <button
+        type="button"
+        class="icon-btn"
+        id="closeDiaryBtn"
+        title="Close the diary"
+        aria-label="Close the diary"
+        hidden
+      >
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5">
+          <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+          <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+        </svg>
+      </button>
+      <button
+        type="button"
+        class="icon-btn"
+        id="settingsBtn"
+        title="Keepers' Marginalia"
+        aria-label="Diary settings"
+      >
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5">
+          <circle cx="12" cy="12" r="3" />
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+        </svg>
+      </button>
     </div>
-    <div class="brass-saucer"></div>
-  </div>
-
-  <!-- Antique Inkwell & Feather Quill Desk Prop -->
-  <div class="desk-props parallax-layer" data-depth="10" id="deskProps" aria-hidden="true">
-    <svg class="quill-inkwell" viewBox="0 0 180 220" width="132" height="162" fill="none">
-      <ellipse cx="64" cy="186" rx="42" ry="12" fill="rgba(0,0,0,0.58)" />
-      <path d="M36 130 L48 112 L80 112 L92 130 L96 172 C96 182 82 188 64 188 C46 188 32 182 32 172 Z" fill="url(#glassGrad)" stroke="rgba(186,158,108,0.28)" stroke-width="1.2" />
-      <path d="M36 154 C48 148 80 148 92 154 L94 172 C94 180 80 185 64 185 C48 185 34 180 34 172 Z" fill="#090708" opacity="0.92" />
-      <ellipse cx="64" cy="153" rx="26" ry="5" fill="rgba(166,142,108,0.16)" />
-      <rect x="49" y="96" width="30" height="18" rx="3" fill="rgba(22,19,20,0.9)" stroke="rgba(186,158,108,0.34)" />
-      <rect x="46" y="109" width="36" height="6" rx="2" fill="url(#brassGrad)" />
-      <g class="quill-group" id="quillGroup">
-        <path d="M64 134 C82 96 112 52 158 14" stroke="url(#shaftGrad)" stroke-width="2.4" stroke-linecap="round" />
-        <path d="M74 114 C80 78 106 36 158 14 C144 48 122 86 90 108 C84 112 78 115 74 114 Z" fill="url(#featherGrad)" stroke="rgba(220,196,152,0.24)" stroke-width="0.9" />
-        <path d="M126 38 L114 54 M114 56 L100 72 M100 74 L86 90" stroke="rgba(16,12,10,0.52)" stroke-width="1" stroke-linecap="round" />
-        <path d="M64 134 L58 148 L67 137 Z" fill="#c9ab6d" />
-      </g>
-      <defs>
-        <linearGradient id="glassGrad" x1="32" y1="112" x2="96" y2="188" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stop-color="#3a332d" stop-opacity="0.72" />
-          <stop offset="35%" stop-color="#141110" stop-opacity="0.92" />
-          <stop offset="70%" stop-color="#221c18" stop-opacity="0.88" />
-          <stop offset="100%" stop-color="#0b0909" stop-opacity="0.95" />
-        </linearGradient>
-        <linearGradient id="brassGrad" x1="46" y1="109" x2="82" y2="109" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stop-color="#5c4728" />
-          <stop offset="50%" stop-color="#c9ab6d" />
-          <stop offset="100%" stop-color="#4c3a20" />
-        </linearGradient>
-        <linearGradient id="shaftGrad" x1="64" y1="134" x2="158" y2="14" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stop-color="#b59862" />
-          <stop offset="100%" stop-color="#e9dcc1" />
-        </linearGradient>
-        <linearGradient id="featherGrad" x1="74" y1="114" x2="158" y2="14" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stop-color="#1d1814" />
-          <stop offset="52%" stop-color="#3a2f25" />
-          <stop offset="100%" stop-color="#745f46" />
-        </linearGradient>
-      </defs>
-    </svg>
-  </div>
-
-  <!-- Dust motes, candle embers & ink-vapor canvas -->
-  <canvas id="magicCanvas" aria-hidden="true"></canvas>
-
-  <!-- Discreet Top Controls -->
-  <header class="floating-controls">
-    <button
-      type="button"
-      class="icon-btn"
-      id="soundToggle"
-      title="Toggle ambient hearth & quill sound"
-      aria-label="Toggle ambient hearth and quill sound"
-      aria-pressed="false"
-    >
-      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5">
-        <path d="M11 5L6 9H2v6h4l5 4V5z" />
-        <path id="soundWaves" d="M15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14" opacity="0.25" />
-        <line id="soundMuteLine" x1="22" y1="9" x2="16" y2="15" />
-        <line id="soundMuteLine2" x1="16" y1="9" x2="22" y2="15" />
-      </svg>
-    </button>
-    <button
-      type="button"
-      class="icon-btn"
-      id="closeDiaryBtn"
-      title="Close the diary"
-      aria-label="Close the diary"
-      hidden
-    >
-      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5">
-        <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
-        <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
-      </svg>
-    </button>
-    <button
-      type="button"
-      class="icon-btn"
-      id="settingsBtn"
-      title="Keepers' Marginalia"
-      aria-label="Diary settings"
-    >
-      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5">
-        <circle cx="12" cy="12" r="3" />
-        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-      </svg>
-    </button>
   </header>
 
-  <main class="stage">
-    <!-- Whisper Title above closed book -->
-    <div class="stage-prelude" id="stagePrelude">
-      <span class="prelude-line">A chamber kept in silence</span>
+  <!-- Subtle bottom prompt when closed -->
+  <div class="closed-hint" id="closedHint">
+    <button type="button" class="open-trigger-pill" id="openDiaryBtn">
+      Open the Diary
+    </button>
+  </div>
+
+  <!-- Minimal Writing Bar (floating quietly below the open 3D diary; ink renders DIRECTLY on the curved 3D parchment page!) -->
+  <div class="ink-dock" id="inkDock" hidden>
+    <div class="mood-dots" id="moodChips" role="group" aria-label="State of mind">
+      <button type="button" class="mood-dot" data-mood="restless">Restless</button>
+      <button type="button" class="mood-dot" data-mood="heavy">Heavy</button>
+      <button type="button" class="mood-dot" data-mood="anxious">Anxious</button>
+      <button type="button" class="mood-dot" data-mood="empty">Hollow</button>
+      <button type="button" class="mood-dot" data-mood="tired">Weary</button>
     </div>
 
-    <!-- CLOSED DIARY COVER (True 3D Leather Volume) -->
-    <section class="book-closed" id="closedBook" role="button" tabindex="0" aria-label="Open T. M. Riddle's diary">
-      <div class="book-desk-shadow" aria-hidden="true"></div>
-      <div class="cover-aura" aria-hidden="true"></div>
-      <div class="book-3d-shell" id="closedBookShell">
-        <div class="leather-cover">
-          <div class="gold-sweep" aria-hidden="true"></div>
-          <div class="spine-ridge"></div>
-          <div class="spine-band band-1"></div>
-          <div class="spine-band band-2"></div>
-          <div class="spine-band band-3"></div>
-          <div class="spine-band band-4"></div>
-          <div class="cover-border"></div>
-          <div class="cover-inner-ornament"></div>
-          <div class="corner-brass tl"></div>
-          <div class="corner-brass tr"></div>
-          <div class="corner-brass bl"></div>
-          <div class="corner-brass br"></div>
-          <div class="brass-clasp" aria-hidden="true"></div>
+    <form class="dock-form" id="inkForm" autocomplete="off">
+      <textarea
+        id="userInput"
+        class="dock-input"
+        rows="1"
+        placeholder="Write upon the blank page... (Enter to let the ink sink)"
+        aria-label="Write your message into the diary"
+      ></textarea>
+      <button type="submit" class="dock-send-btn" id="sendInkBtn" aria-label="Offer ink to the page">
+        <span>Inscribe</span>
+      </button>
+    </form>
+  </div>
 
-          <div class="cover-emblem">
-            <div class="emblem-year">1943</div>
-            <div class="emblem-divider"></div>
-            <h1 class="emblem-title">T. M. Riddle</h1>
-            <div class="emblem-sub">Vauxhall Road &middot; London</div>
-          </div>
+  <!-- Crisis Support Note (shown automatically only when needed) -->
+  <div class="support-note" id="supportNote" hidden>
+    <p>
+      Some burdens are meant to be held by a real, steady voice. If you are in distress or thinking of hurting yourself, please reach out right now:
+    </p>
+    <ul>
+      <li><strong>US &amp; Canada:</strong> Call or text <strong>988</strong></li>
+      <li><strong>UK:</strong> Call <strong>111</strong> or Samaritans at <strong>116 123</strong></li>
+      <li><strong>India:</strong> Call <strong>9152987821</strong> (iCall) or <strong>14416</strong> (Tele-MANAS)</li>
+      <li><strong>International:</strong> <a href="https://findahelpline.com/" target="_blank" rel="noopener noreferrer">findahelpline.com</a></li>
+    </ul>
+    <button type="button" class="quiet-link" id="dismissSupportBtn">Fold this note away</button>
+  </div>
 
-          <div class="cover-hint">Touch to break the silence</div>
-        </div>
-        <!-- Real 3D volume sides -->
-        <div class="book-spine-3d" aria-hidden="true">
-          <span class="spine-gold-line s1"></span>
-          <span class="spine-gold-line s2"></span>
-          <span class="spine-gold-line s3"></span>
-        </div>
-        <div class="book-foreedge-3d" aria-hidden="true"></div>
-        <div class="book-bottomedge-3d" aria-hidden="true"></div>
-        <div class="book-backcover-3d" aria-hidden="true"></div>
-      </div>
-    </section>
-
-    <!-- OPEN TWO-PAGE SPREAD (True 3D Perspective Diary) -->
-    <section class="book-open" id="openBook" aria-hidden="true">
-      <div class="open-desk-shadow" aria-hidden="true"></div>
-      <div class="book-aura" aria-hidden="true"></div>
-      <div class="book-binding" id="openBookBinding">
-        <div class="binding-bottom-thickness" aria-hidden="true"></div>
-        <div class="page-stack stack-left" aria-hidden="true"></div>
-        <div class="page-stack stack-right" aria-hidden="true"></div>
-        <div class="ribbon-bookmark" aria-hidden="true"></div>
-        <!-- 3D Flipping Leaf overlay triggered on memory toggle -->
-        <div class="turning-leaf" id="turningLeaf" aria-hidden="true"></div>
-
-        <!-- Left Parchment Page: Clean & blank by default, with discreet Memory toggle -->
-        <article class="page page-left" id="leftPage">
-          <div class="page-curve-sheen left-sheen" aria-hidden="true"></div>
-          <div class="page-texture"></div>
-          <div class="page-inner">
-            <div class="page-header page-header-subtle">
-              <span class="page-date" id="todayDate"></span>
-              <span class="page-month" id="pageMonth"></span>
-            </div>
-
-            <!-- Authentic blank watermark state (default) -->
-            <div class="blank-leaf-mark" id="blankLeafMark">
-              <div class="leaf-watermark">1943</div>
-              <p class="leaf-whisper" id="leafWhisper">
-                The paper is entirely blank.<br />
-                Write upon the opposite leaf, and wait.
-              </p>
-            </div>
-
-            <!-- Hidden Memory Ledger (revealed only if user peeks back) -->
-            <div class="memory-drawer" id="memoryDrawer" hidden>
-              <div class="memory-drawer-title">Kept Beneath the Ink</div>
-              <div class="memory-log" id="memoryLog">
-                <div class="memory-empty" id="memoryEmpty">
-                  No words have sunk into these pages yet.
-                </div>
-              </div>
-            </div>
-
-            <!-- Quiet marginalia footer -->
-            <div class="page-footer page-footer-subtle">
-              <div class="left-footer-controls">
-                <button type="button" class="quiet-link" id="toggleMemoriesBtn">Turn back to kept ink</button>
-              </div>
-              <span class="page-number">I</span>
-            </div>
-          </div>
-        </article>
-
-        <!-- Center Spine Crease -->
-        <div class="spine-crease" aria-hidden="true"></div>
-
-        <!-- Right Parchment Page: The Single Enchanted Vanishing-Ink Leaf -->
-        <article class="page page-right" id="rightPage">
-          <div class="page-curve-sheen right-sheen" aria-hidden="true"></div>
-          <div class="page-texture"></div>
-          <div class="ink-blot" id="inkBlot" aria-hidden="true"></div>
-          <div class="ink-shimmer-ring" id="inkShimmerRing" aria-hidden="true"></div>
-
-          <!-- LIVE SCRIBBLING QUILL (tracks exact caret inside textarea!) -->
-          <div class="writing-quill" id="writingQuill" aria-hidden="true">
-            <svg viewBox="0 0 120 140" width="96" height="112" fill="none">
-              <g class="writing-quill-motion" id="writingQuillMotion">
-                <!-- Soft cast shadow from candle onto parchment -->
-                <path d="M8 132 C26 112 58 84 102 42" stroke="rgba(26,16,8,0.22)" stroke-width="5" stroke-linecap="round" filter="blur(2.5px)" />
-                <!-- Feather vane -->
-                <path
-                  d="M22 104 C28 66 56 26 110 8 C96 42 74 78 40 98 C34 102 27 105 22 104 Z"
-                  fill="url(#liveFeatherGrad)"
-                  stroke="rgba(232, 206, 158, 0.32)"
-                  stroke-width="0.9"
-                />
-                <!-- Feather barbs -->
-                <path d="M80 28 L66 44 M67 47 L52 63 M53 66 L38 82" stroke="rgba(18,12,8,0.52)" stroke-width="1" stroke-linecap="round" />
-                <path d="M90 19 L79 30" stroke="rgba(235,214,174,0.28)" stroke-width="0.8" stroke-linecap="round" />
-                <!-- Shaft (rachis) -->
-                <path d="M12 126 C32 90 64 46 110 8" stroke="url(#liveShaftGrad)" stroke-width="2.1" stroke-linecap="round" />
-                <!-- Brass/Gold fountain nib right at (6, 134) -->
-                <path d="M12 126 L5 136 L15 129 Z" fill="#c9ab6d" stroke="#2c1d0e" stroke-width="0.6" />
-                <circle cx="5.5" cy="135.5" r="1.6" fill="#0d0804" />
-                <!-- Fresh wet-ink glint on tip -->
-                <circle class="nib-glint" cx="5.5" cy="135.5" r="3.4" fill="rgba(255,204,118,0.5)" />
-              </g>
-              <defs>
-                <linearGradient id="liveShaftGrad" x1="12" y1="126" x2="110" y2="8" gradientUnits="userSpaceOnUse">
-                  <stop offset="0%" stop-color="#a88a54" />
-                  <stop offset="100%" stop-color="#f1e4c9" />
-                </linearGradient>
-                <linearGradient id="liveFeatherGrad" x1="22" y1="104" x2="110" y2="8" gradientUnits="userSpaceOnUse">
-                  <stop offset="0%" stop-color="#19130f" />
-                  <stop offset="48%" stop-color="#3c2f24" />
-                  <stop offset="100%" stop-color="#876d50" />
-                </linearGradient>
-              </defs>
-            </svg>
-          </div>
-
-          <div class="page-inner page-inner-living">
-            <div class="page-header page-header-subtle">
-              <span class="page-status-whisper" id="diaryStatus"></span>
-              <span class="page-date-right" id="rightDayStamp"></span>
-            </div>
-
-            <!-- THE SINGLE LIVING INK STAGE (one voice appears, shines, then vanishes!) -->
-            <div class="enchanted-stage" id="enchantedStage" aria-live="polite">
-              <!-- Active glistening / sinking / oozing ink text lives here -->
-              <div class="ink-manifest" id="inkManifest" hidden></div>
-
-              <!-- Direct-on-parchment writing form (appears seamlessly on the blank leaf) -->
-              <form class="direct-quill-form" id="inkForm" autocomplete="off">
-                <textarea
-                  id="userInput"
-                  class="direct-quill-input"
-                  rows="5"
-                  placeholder="Write upon the blank page..."
-                  aria-label="Write your message into the diary"
-                ></textarea>
-              </form>
-            </div>
-
-            <!-- Subtle Crisis Support Note (shown automatically when needed) -->
-            <div class="support-note" id="supportNote" hidden>
-              <p>
-                Even in the quietest corners of a page, some burdens are meant to be held by a real, steady voice.
-                If you are in distress or thinking of hurting yourself, please reach out right now:
-              </p>
-              <ul>
-                <li><strong>US &amp; Canada:</strong> Call or text <strong>988</strong></li>
-                <li><strong>UK:</strong> Call <strong>111</strong> or Samaritans at <strong>116 123</strong></li>
-                <li><strong>India:</strong> Call <strong>9152987821</strong> (iCall) or <strong>14416</strong> (Tele-MANAS)</li>
-                <li><strong>International:</strong> <a href="https://findahelpline.com/" target="_blank" rel="noopener noreferrer">findahelpline.com</a></li>
-              </ul>
-              <button type="button" class="quiet-link" id="dismissSupportBtn">Fold this note away</button>
-            </div>
-
-            <!-- Subtle mood dots + Enter/Offer footer -->
-            <div class="page-footer page-footer-subtle">
-              <div class="mood-dots" id="moodChips" role="group" aria-label="State of mind">
-                <button type="button" class="mood-dot" data-mood="restless" title="Restless">Restless</button>
-                <button type="button" class="mood-dot" data-mood="heavy" title="Heavy">Heavy</button>
-                <button type="button" class="mood-dot" data-mood="anxious" title="Anxious">Anxious</button>
-                <button type="button" class="mood-dot" data-mood="empty" title="Hollow">Hollow</button>
-                <button type="button" class="mood-dot" data-mood="tired" title="Weary">Weary</button>
-              </div>
-              <div class="right-footer-actions">
-                <button type="button" class="ink-offer-link" id="sendInkBtn">Let it sink &crarr;</button>
-                <span class="page-number">II</span>
-              </div>
-            </div>
-          </div>
-        </article>
-      </div>
-    </section>
-  </main>
+  <!-- Discreet Kept Ink Memories Drawer -->
+  <aside class="memory-sheet" id="memorySheet" hidden>
+    <div class="memory-sheet-head">
+      <span>Kept Beneath the Ink</span>
+      <button type="button" class="modal-close" id="closeMemoriesBtn" aria-label="Close memories">&times;</button>
+    </div>
+    <div class="memory-log" id="memoryLog">
+      <div class="memory-empty" id="memoryEmpty">No words have sunk into these pages yet.</div>
+    </div>
+  </aside>
 
   <!-- Wax Seal Settings Modal -->
   <div class="modal-backdrop" id="settingsModal" hidden>
     <div class="modal-parchment" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
       <button type="button" class="modal-close" id="closeSettingsBtn" aria-label="Close settings">&times;</button>
       <div class="modal-wax-seal" aria-hidden="true">R</div>
-      <h2 id="settingsTitle" class="modal-title">Keepers' Marginalia</h2>
-      <p class="modal-lead">
-        Shape the stillness of the chamber to your liking.
-      </p>
+      <h2 id="settingsTitle" class="modal-title">Keepers&rsquo; Marginalia</h2>
+      <p class="modal-lead">Shape the stillness of the desk to your liking.</p>
 
       <div class="setting-group">
         <label class="setting-label" for="userNameInput">How the diary addresses you</label>
@@ -370,7 +170,7 @@
       </div>
 
       <div class="setting-group setting-row">
-        <label class="setting-label" for="candleToggle">Candlelight &amp; ember motion</label>
+        <label class="setting-label" for="candleToggle">Lantern flicker &amp; dust motes</label>
         <input type="checkbox" id="candleToggle" checked />
       </div>
 
@@ -387,6 +187,6 @@
     </div>
   </div>
 
-  <script src="app.js"></script>
+  <script type="module" src="app.js"></script>
 </body>
 </html>
