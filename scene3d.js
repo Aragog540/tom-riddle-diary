@@ -620,13 +620,6 @@ export function createDiaryScene(canvas, { onDiaryClick, onHoverProp, onSoundCue
     }
 
     if (pageState.mode === "blank" || !pageState.text) {
-      if (pageState.mode === "blank") {
-        rightCtx.fillStyle = "rgba(56, 36, 16, 0.36)";
-        rightCtx.font = "italic 38px 'Cormorant Garamond', Georgia, serif";
-        rightCtx.textAlign = "center";
-        rightCtx.fillText("The page waits...", 512, 590);
-        rightCtx.textAlign = "left";
-      }
       rightTex.needsUpdate = true;
       return;
     }
