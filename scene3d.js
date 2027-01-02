@@ -11,7 +11,7 @@
 
 import * as THREE from "three";
 
-export function createDiaryScene(canvas, { onDiaryClick } = {}) {
+export function createDiaryScene(canvas, { onDiaryClick, onHoverProp, onSoundCue } = {}) {
   const renderer = new THREE.WebGLRenderer({
     canvas,
     antialias: true,
@@ -299,10 +299,12 @@ export function createDiaryScene(canvas, { onDiaryClick } = {}) {
 
   // ---------- Lighting Setup (Warm Lantern Key + Soft Overhead Fill) ----------
 
-  scene.add(new THREE.AmbientLight(0x462d1c, 0.68));
+  // Subtle cool moonlight fill (lifts eerily when lantern is snuffed out!)
+  const moonAmbient = new THREE.AmbientLight(0x462d1c, 0.68);
+  scene.add(moonAmbient);
   scene.add(new THREE.HemisphereLight(0xffd7a4, 0x1a0e07, 0.56));
 
-  const rimLight = new THREE.DirectionalLight(0x8fa4c8, 0.42);
+  const rimLight = new THREE.DirectionalLight(0x8fa4c8, 0.48);
   rimLight.position.set(-5, 7, -4);
   scene.add(rimLight);
 
@@ -731,6 +733,88 @@ export function createDiaryScene(canvas, { onDiaryClick } = {}) {
   lRoof.position.y = 1.9;
   lanternGroup.add(lRoof);
 
+  // Top Brass Snuffer Ring (click to snuff out / relight!)
+  const snufferRing = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.032, 10, 20), brassMat);
+  snufferRing.position.y = 2.22;
+  lanternGroup.add(snufferRing);
+
+  const snufferCap = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 0.12, 12), brassMat);
+  snufferCap.position.y = 2.13;
+  lanternGroup.add(snufferCap);
+
+  // Interactive Brass Dimmer Knob mounted on front-left face of the lantern base!
+  const dimmerStem = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.24, 12), brassMat);
+  dimmerStem.rotation.z = Math.PI / 2;
+  dimmerStem.rotation.y = 0.5;
+  dimmerStem.position.set(-0.56, 0.24, 0.28);
+  lanternGroup.add(dimmerStem);
+
+  const knobMat = new THREE.MeshStandardMaterial({
+    color: 0xdab464,
+    emissive: 0x000000,
+    roughness: 0.24,
+    metalness: 0.9,
+  });
+  const dimmerKnob = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.16, 0.11, 18), knobMat);
+  dimmerKnob.rotation.z = Math.PI / 2;
+  dimmerKnob.rotation.y = 0.5;
+  dimmerKnob.position.set(-0.68, 0.24, 0.34);
+  dimmerKnob.castShadow = true;
+  lanternGroup.add(dimmerKnob);
+
+  // Subtle notched ridge on knob so you literally see it turn as you scroll!
+  const knobPointer = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.12, 0.26), ironMat);
+  knobPointer.position.set(-0.04, 0, 0);
+  dimmerKnob.add(knobPointer);
+
+  // Generous invisible hitbox so hovering/scrolling over the brass knob is effortless
+  const knobHitbox = new THREE.Mesh(
+    new THREE.SphereGeometry(0.36, 12, 12),
+    new THREE.MeshBasicMaterial({ visible: false })
+  );
+  knobHitbox.position.copy(dimmerKnob.position);
+  knobHitbox.userData.prop = "knob";
+  lanternGroup.add(knobHitbox);
+
+  // Switch hitbox covering candle, glass area, roof & top ring
+  const lanternSwitchHit = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.66, 0.66, 1.9, 8),
+    new THREE.MeshBasicMaterial({ visible: false })
+  );
+  lanternSwitchHit.position.y = 1.32;
+  lanternSwitchHit.userData.prop = "lanternSwitch";
+  lanternGroup.add(lanternSwitchHit);
+
+  // Rising wispy smoke particles when lantern is snuffed out
+  const smokeCount = 24;
+  const smokePositions = new Float32Array(smokeCount * 3);
+  const smokeAges = new Float32Array(smokeCount);
+  smokeAges.fill(99);
+  const smokeGeom = new THREE.BufferGeometry();
+  smokeGeom.setAttribute("position", new THREE.BufferAttribute(smokePositions, 3));
+  const smokeMat = new THREE.PointsMaterial({
+    map: makeBokehTexture(),
+    color: 0x9aa2ad,
+    size: 0.38,
+    transparent: true,
+    opacity: 0.0,
+    depthWrite: false,
+  });
+  const smokePoints = new THREE.Points(smokeGeom, smokeMat);
+  lanternGroup.add(smokePoints);
+
+  function triggerSmokePuff() {
+    const arr = smokeGeom.attributes.position.array;
+    for (let i = 0; i < smokeCount; i++) {
+      arr[i * 3] = (Math.random() - 0.5) * 0.14;
+      arr[i * 3 + 1] = 1.15 + Math.random() * 0.18;
+      arr[i * 3 + 2] = (Math.random() - 0.5) * 0.14;
+      smokeAges[i] = Math.random() * 0.45;
+    }
+    smokeGeom.attributes.position.needsUpdate = true;
+    smokeMat.opacity = 0.45;
+  }
+
   const waxMat = new THREE.MeshStandardMaterial({
     color: 0xf4e4c1,
     emissive: 0xffa642,
@@ -805,7 +889,157 @@ export function createDiaryScene(canvas, { onDiaryClick } = {}) {
   brassEgg.rotation.y = 0.5;
   brassEgg.castShadow = true;
   brassEgg.receiveShadow = true;
+  brassEgg.userData.prop = "egg";
   scene.add(brassEgg);
+
+  inkwellBody.userData.prop = "inkwell";
+  inkCollar.userData.prop = "inkwell";
+
+  // ---------- RICH HOGWARTS DESK DECORATIONS ----------
+
+  // 1. Antique Brass Hourglass (click to flip 180°!)
+  const hourglassGroup = new THREE.Group();
+  const hgClosedX = -2.95;
+  const hgOpenX = -4.25;
+  hourglassGroup.position.set(hgClosedX, 0.62, -1.65);
+  scene.add(hourglassGroup);
+
+  const hgFrame = new THREE.Group();
+  hourglassGroup.add(hgFrame);
+
+  const hgCapTop = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.38, 0.09, 16), brassMat);
+  hgCapTop.position.y = 0.56;
+  hgCapTop.castShadow = true;
+  hgFrame.add(hgCapTop);
+
+  const hgCapBot = hgCapTop.clone();
+  hgCapBot.position.y = -0.56;
+  hgFrame.add(hgCapBot);
+
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2 + 0.4;
+    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.12, 8), brassMat);
+    rod.position.set(Math.cos(a) * 0.3, 0, Math.sin(a) * 0.3);
+    rod.castShadow = true;
+    hgFrame.add(rod);
+  }
+
+  const hgGlassMat = new THREE.MeshPhysicalMaterial({
+    color: 0xdbe6ea,
+    roughness: 0.08,
+    metalness: 0.05,
+    transparent: true,
+    opacity: 0.36,
+    clearcoat: 1.0,
+  });
+  const topBulb = new THREE.Mesh(new THREE.ConeGeometry(0.27, 0.52, 16), hgGlassMat);
+  topBulb.rotation.x = Math.PI;
+  topBulb.position.y = 0.27;
+  hgFrame.add(topBulb);
+
+  const botBulb = new THREE.Mesh(new THREE.ConeGeometry(0.27, 0.52, 16), hgGlassMat);
+  botBulb.position.y = -0.27;
+  hgFrame.add(botBulb);
+
+  const sandMat = new THREE.MeshStandardMaterial({ color: 0xe3b963, roughness: 0.85, emissive: 0x5c3e0d, emissiveIntensity: 0.22 });
+  const topSand = new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.26, 14), sandMat);
+  topSand.rotation.x = Math.PI;
+  topSand.position.y = 0.19;
+  hgFrame.add(topSand);
+
+  const botSand = new THREE.Mesh(new THREE.ConeGeometry(0.21, 0.22, 14), sandMat);
+  botSand.position.y = -0.41;
+  hgFrame.add(botSand);
+
+  const hgHitbox = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.45, 0.45, 1.25, 10),
+    new THREE.MeshBasicMaterial({ visible: false })
+  );
+  hgHitbox.userData.prop = "hourglass";
+  hourglassGroup.add(hgHitbox);
+
+  // 2. Rolled Parchment Scroll with Crimson Ribbon + Wax Seal Stamp (bottom-left foreground!)
+  const scrollGroup = new THREE.Group();
+  const scrollClosedX = -2.85;
+  const scrollOpenX = -4.2;
+  scrollGroup.position.set(scrollClosedX, 0.16, 1.65);
+  scrollGroup.rotation.y = 0.48;
+  scene.add(scrollGroup);
+
+  const scrollPaper = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.16, 0.16, 1.65, 18),
+    new THREE.MeshStandardMaterial({ color: 0xdec89c, roughness: 0.86 })
+  );
+  scrollPaper.rotation.z = Math.PI / 2;
+  scrollPaper.castShadow = true;
+  scrollPaper.receiveShadow = true;
+  scrollGroup.add(scrollPaper);
+
+  const ribbonMat = new THREE.MeshStandardMaterial({ color: 0x6f1a18, roughness: 0.65 });
+  const ribbonBand = new THREE.Mesh(new THREE.TorusGeometry(0.165, 0.025, 8, 20), ribbonMat);
+  ribbonBand.rotation.y = Math.PI / 2;
+  scrollGroup.add(ribbonBand);
+
+  // Crimson melted wax seal blob beside the scroll
+  const waxBlob = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.19, 0.22, 0.045, 14),
+    new THREE.MeshStandardMaterial({ color: 0x7d1e1c, roughness: 0.35, metalness: 0.08 })
+  );
+  const sealClosedX = -2.1;
+  const sealOpenX = -3.45;
+  waxBlob.position.set(sealClosedX, 0.022, 2.25);
+  waxBlob.receiveShadow = true;
+  scene.add(waxBlob);
+
+  // Antique Brass Wax Seal Stamp (click to press/thump!)
+  const sealStampGroup = new THREE.Group();
+  sealStampGroup.position.set(sealClosedX - 0.55, 0.0, 2.42);
+  scene.add(sealStampGroup);
+
+  const sealBase = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.16, 0.12, 16), brassMat);
+  sealBase.position.y = 0.06;
+  sealBase.castShadow = true;
+  sealStampGroup.add(sealBase);
+
+  const sealHandle = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.06, 0.085, 0.42, 14),
+    new THREE.MeshStandardMaterial({ color: 0x3b1a12, roughness: 0.42 })
+  );
+  sealHandle.position.y = 0.32;
+  sealHandle.castShadow = true;
+  sealStampGroup.add(sealHandle);
+
+  const sealKnob = new THREE.Mesh(new THREE.SphereGeometry(0.095, 14, 12), brassMat);
+  sealKnob.position.y = 0.55;
+  sealKnob.castShadow = true;
+  sealStampGroup.add(sealKnob);
+
+  [sealBase, sealHandle, sealKnob].forEach((m) => { m.userData.prop = "seal"; });
+
+  // 3. Vintage Brass Skeleton Key resting near the loose parchment slip
+  const keyGroup = new THREE.Group();
+  keyGroup.position.set(1.25, 0.04, -2.18);
+  keyGroup.rotation.y = -0.62;
+  scene.add(keyGroup);
+
+  const keyBow = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.032, 8, 18), brassMat);
+  keyBow.rotation.x = Math.PI / 2;
+  keyBow.castShadow = true;
+  keyGroup.add(keyBow);
+
+  const keyShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.72, 8), brassMat);
+  keyShaft.rotation.z = Math.PI / 2;
+  keyShaft.position.x = 0.48;
+  keyShaft.castShadow = true;
+  keyGroup.add(keyShaft);
+
+  const keyTooth1 = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.04, 0.14), brassMat);
+  keyTooth1.position.set(0.76, 0, 0.08);
+  keyGroup.add(keyTooth1);
+  const keyTooth2 = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.04, 0.11), brassMat);
+  keyTooth2.position.set(0.64, 0, 0.065);
+  keyGroup.add(keyTooth2);
+  [keyBow, keyShaft, keyTooth1, keyTooth2].forEach((m) => { m.userData.prop = "key"; });
 
   // ---------- 3D STRIPED FEATHER QUILL ----------
 
@@ -930,27 +1164,126 @@ export function createDiaryScene(canvas, { onDiaryClick } = {}) {
   let coverCurrentAngle = 0;
   let flickerEnabled = true;
 
+  // Interactive Lantern & Prop states
+  let lanternOn = true;
+  let lanternBrightness = 1.0; // 0.15 .. 1.9
+  let knobAngle = 0;
+  let knobTargetAngle = 0;
+  let hoveredProp = null;
+  let hourglassTargetRotZ = 0;
+  let hourglassCurrentRotZ = 0;
+  let hourglassSandPhase = 1.0;
+  let eggWobble = 0;
+  let sealPress = 0;
+  let keySpin = 0;
+  let dipTimer = 0;
+
+  const PROP_LABELS = {
+    diary: "Click to open the diary",
+    knob: "Scroll up/down to dim or brighten lantern",
+    lanternSwitch: () => (lanternOn ? "Click to extinguish lantern" : "Click to relight lantern"),
+    inkwell: "Click to dip the quill",
+    egg: "Click the brass paperweight",
+    hourglass: "Click to flip the hourglass",
+    seal: "Click to press the wax seal",
+    key: "Click the brass key",
+  };
+
+  function getInteractiveTargets() {
+    const list = [knobHitbox, lanternSwitchHit, inkwellBody, brassEgg, hgHitbox, sealBase, sealHandle, sealKnob, keyBow, keyShaft];
+    if (!isOpen) list.push(frontCover, backBoard, rightPageBlock);
+    return list;
+  }
+
+  function resolveProp(hitObj) {
+    if (hitObj.userData?.prop) return hitObj.userData.prop;
+    if (hitObj === frontCover || hitObj === backBoard || hitObj === rightPageBlock) return "diary";
+    return null;
+  }
+
   window.addEventListener("mousemove", (e) => {
     mouseParallax.x = e.clientX / window.innerWidth - 0.5;
     mouseParallax.y = e.clientY / window.innerHeight - 0.5;
     pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
     pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
-    if (!isOpen) {
-      raycaster.setFromCamera(pointer, camera);
-      const hits = raycaster.intersectObjects([frontCover, backBoard, rightPageBlock], true);
-      canvas.classList.toggle("pointer", hits.length > 0);
-    } else {
-      canvas.classList.remove("pointer");
+
+    raycaster.setFromCamera(pointer, camera);
+    const hits = raycaster.intersectObjects(getInteractiveTargets(), true);
+    const prop = hits.length > 0 ? resolveProp(hits[0].object) : null;
+    hoveredProp = prop;
+
+    canvas.classList.toggle("ns-resize", prop === "knob");
+    canvas.classList.toggle("pointer", Boolean(prop && prop !== "knob"));
+
+    if (onHoverProp) {
+      if (!prop) onHoverProp(null, 0, 0);
+      else {
+        const label = typeof PROP_LABELS[prop] === "function" ? PROP_LABELS[prop]() : PROP_LABELS[prop];
+        onHoverProp(label, e.clientX, e.clientY);
+      }
     }
   });
 
+  // SCROLL over brass lantern knob adjusts brightness smoothly!
+  window.addEventListener(
+    "wheel",
+    (e) => {
+      if (hoveredProp !== "knob") return;
+      e.preventDefault();
+      const delta = -Math.sign(e.deltaY) * 0.14;
+      lanternBrightness = Math.min(1.9, Math.max(0.18, lanternBrightness + delta));
+      knobTargetAngle += delta * 2.4;
+      if (!lanternOn && delta > 0) {
+        lanternOn = true;
+        if (onSoundCue) onSoundCue("relight");
+      } else if (onSoundCue) {
+        onSoundCue("knob");
+      }
+    },
+    { passive: false }
+  );
+
   canvas.addEventListener("click", (e) => {
-    if (isOpen) return;
     pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
     pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
     raycaster.setFromCamera(pointer, camera);
-    if (raycaster.intersectObjects([frontCover, backBoard, rightPageBlock], true).length > 0 && onDiaryClick) {
+    const hits = raycaster.intersectObjects(getInteractiveTargets(), true);
+    if (!hits.length) return;
+    const prop = resolveProp(hits[0].object);
+
+    if (prop === "diary" && !isOpen && onDiaryClick) {
       onDiaryClick();
+    } else if (prop === "lanternSwitch") {
+      lanternOn = !lanternOn;
+      if (!lanternOn) {
+        triggerSmokePuff();
+        if (onSoundCue) onSoundCue("snuff");
+      } else {
+        if (onSoundCue) onSoundCue("relight");
+      }
+      if (onHoverProp) onHoverProp(PROP_LABELS.lanternSwitch(), e.clientX, e.clientY);
+    } else if (prop === "knob") {
+      // Clicking knob toggles between soft dim & bright too!
+      lanternBrightness = lanternBrightness > 1.2 ? 0.45 : lanternBrightness < 0.7 ? 1.0 : 1.65;
+      knobTargetAngle += 0.9;
+      if (!lanternOn) lanternOn = true;
+      if (onSoundCue) onSoundCue("knob");
+    } else if (prop === "hourglass") {
+      hourglassTargetRotZ += Math.PI;
+      hourglassSandPhase = 0;
+      if (onSoundCue) onSoundCue("flip");
+    } else if (prop === "egg") {
+      eggWobble = 1.0;
+      if (onSoundCue) onSoundCue("clink");
+    } else if (prop === "seal") {
+      sealPress = 1.0;
+      if (onSoundCue) onSoundCue("clink");
+    } else if (prop === "key") {
+      keySpin = 1.0;
+      if (onSoundCue) onSoundCue("clink");
+    } else if (prop === "inkwell") {
+      dipTimer = 0.6;
+      if (onSoundCue) onSoundCue("dip");
     }
   });
 
@@ -996,11 +1329,62 @@ export function createDiaryScene(canvas, { onDiaryClick } = {}) {
     inkwellGroup.position.x += ((isOpen ? inkwellOpenX : inkwellClosedX) - inkwellGroup.position.x) * 0.055;
     lanternGroup.position.x += ((isOpen ? lanternOpenX : lanternClosedX) - lanternGroup.position.x) * 0.055;
     brassEgg.position.x += ((isOpen ? eggOpenX : eggClosedX) - brassEgg.position.x) * 0.055;
+    hourglassGroup.position.x += ((isOpen ? hgOpenX : hgClosedX) - hourglassGroup.position.x) * 0.055;
+    scrollGroup.position.x += ((isOpen ? scrollOpenX : scrollClosedX) - scrollGroup.position.x) * 0.055;
+    waxBlob.position.x += ((isOpen ? sealOpenX : sealClosedX) - waxBlob.position.x) * 0.055;
+    sealStampGroup.position.x += (((isOpen ? sealOpenX : sealClosedX) - 0.55) - sealStampGroup.position.x) * 0.055;
     lanternLight.position.x = lanternGroup.position.x;
 
-    // If quill is resting in inkwell, keep it tracking the sliding inkwell cleanly!
-    if (!quillActive) {
+    // Brass knob rotation & hover glow highlight
+    knobAngle += (knobTargetAngle - knobAngle) * 0.16;
+    dimmerKnob.rotation.x = knobAngle;
+    knobMat.emissive.setHex(hoveredProp === "knob" ? 0x6e4716 : 0x000000);
+
+    // Interactive props micro-animations
+    hourglassCurrentRotZ += (hourglassTargetRotZ - hourglassCurrentRotZ) * 0.09;
+    hgFrame.rotation.z = hourglassCurrentRotZ;
+    hourglassSandPhase = Math.min(1, hourglassSandPhase + 0.0025);
+    topSand.scale.y = Math.max(0.12, 1 - hourglassSandPhase * 0.72);
+    botSand.scale.y = Math.max(0.18, 0.25 + hourglassSandPhase * 0.75);
+
+    if (eggWobble > 0.01) {
+      eggWobble *= 0.94;
+      brassEgg.rotation.z = Math.sin(t * 24) * eggWobble * 0.35;
+      brassEgg.rotation.x = Math.cos(t * 19) * eggWobble * 0.22;
+    } else {
+      brassEgg.rotation.z *= 0.9;
+      brassEgg.rotation.x *= 0.9;
+    }
+
+    if (sealPress > 0.01) {
+      sealPress *= 0.88;
+      sealStampGroup.position.y = Math.sin(sealPress * Math.PI) * 0.24;
+    } else sealStampGroup.position.y = 0;
+
+    if (keySpin > 0.01) {
+      keySpin *= 0.93;
+      keyGroup.rotation.y += keySpin * 0.22;
+    }
+
+    if (dipTimer > 0) {
+      dipTimer -= 0.016;
+      if (!quillActive) {
+        quillTargetPos.set(inkwellGroup.position.x, 0.58, inkwellGroup.position.z);
+      }
+    } else if (!quillActive) {
       quillTargetPos.set(inkwellGroup.position.x, 0.82, inkwellGroup.position.z);
+    }
+
+    // Smoke curl animation after extinguishing the lantern
+    if (smokeMat.opacity > 0.01) {
+      const sArr = smokeGeom.attributes.position.array;
+      for (let i = 0; i < smokeCount; i++) {
+        smokeAges[i] += 0.018;
+        sArr[i * 3 + 1] += 0.018;
+        sArr[i * 3] += Math.sin(t * 2.5 + i) * 0.004;
+      }
+      smokeGeom.attributes.position.needsUpdate = true;
+      smokeMat.opacity *= 0.985;
     }
 
     // Smooth camera glide + gentle mouse parallax
@@ -1010,17 +1394,40 @@ export function createDiaryScene(canvas, { onDiaryClick } = {}) {
     camCurrentLook.lerp(camTargetLook, 0.055);
     camera.lookAt(camCurrentLook);
 
-    // Flicker & mood tint
+    // Lantern brightness, on/off switch & moody moonlight fallback!
     lanternLight.color.lerp(targetLightColor, 0.04);
-    moteMat.color.lerp(targetLightColor, 0.04);
-    if (flickerEnabled) {
-      const flick = Math.sin(t * 7.2) * 0.8 + Math.sin(t * 17.5) * 0.4 + Math.cos(t * 3.1) * 0.5;
-      lanternLight.intensity = 26 + flick * 1.2;
-      flameMesh.scale.set(1 + Math.sin(t * 12) * 0.05, 1 + Math.cos(t * 15) * 0.09, 1);
-      flameHalo.scale.setScalar(2.25 + Math.sin(t * 8) * 0.1);
-    } else lanternLight.intensity = 26;
+    moteMat.color.lerp(lanternOn ? targetLightColor : new THREE.Color(0x88a4cc), 0.04);
+    const targetIntensity = lanternOn ? 26 * lanternBrightness : 0;
+    const flick = flickerEnabled && lanternOn
+      ? (Math.sin(t * 7.2) * 0.8 + Math.sin(t * 17.5) * 0.4 + Math.cos(t * 3.1) * 0.5) * lanternBrightness
+      : 0;
+    lanternLight.intensity += (Math.max(0, targetIntensity + flick * 1.1) - lanternLight.intensity) * 0.14;
 
-    readingLight.intensity += ((isOpen ? 11.5 : 0.0) - readingLight.intensity) * 0.06;
+    flameMesh.visible = lanternOn;
+    flameHalo.visible = lanternOn;
+    if (lanternOn) {
+      const fScale = 0.45 + lanternBrightness * 0.55;
+      flameMesh.scale.set(
+        fScale * (1 + (flickerEnabled ? Math.sin(t * 12) * 0.05 : 0)),
+        fScale * (1 + (flickerEnabled ? Math.cos(t * 15) * 0.09 : 0)),
+        fScale
+      );
+      flameHalo.scale.setScalar((1.1 + lanternBrightness * 1.25) + (flickerEnabled ? Math.sin(t * 8) * 0.08 : 0));
+      flameHalo.material.opacity = Math.min(0.95, 0.25 + lanternBrightness * 0.48);
+      waxMat.emissiveIntensity = 0.12 + lanternBrightness * 0.36;
+    } else {
+      waxMat.emissiveIntensity *= 0.9;
+    }
+
+    // Cool moonlight rises gently if you turn off the lantern so the scene looks haunting, never pitch black
+    const targetMoonAmp = lanternOn ? 0.62 : 0.42;
+    moonAmbient.intensity += (targetMoonAmp - moonAmbient.intensity) * 0.06;
+    moonAmbient.color.lerp(new THREE.Color(lanternOn ? 0x462d1c : 0x24334c), 0.05);
+    rimLight.intensity += ((lanternOn ? 0.48 : 1.05) - rimLight.intensity) * 0.05;
+
+    const targetRead = isOpen ? (lanternOn ? 6.5 + lanternBrightness * 5.0 : 4.2) : 0.0;
+    readingLight.intensity += (targetRead - readingLight.intensity) * 0.06;
+    readingLight.color.lerp(new THREE.Color(lanternOn ? 0xffe5b8 : 0xaec4e6), 0.05);
 
     // Live 3D quill flight + organic scribbling
     quillGroup.position.lerp(quillTargetPos, quillActive ? 0.16 : 0.08);

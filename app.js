@@ -17,6 +17,7 @@ const SETTINGS_KEY = "riddle_diary_settings_v1";
 
 // Elements
 const sceneCanvas = document.getElementById("sceneCanvas");
+const propTooltip = document.getElementById("propTooltip");
 const loadingVeil = document.getElementById("loadingVeil");
 const closedHint = document.getElementById("closedHint");
 const openDiaryBtn = document.getElementById("openDiaryBtn");
@@ -70,6 +71,25 @@ const musicBox = new EnchantedMusicBox();
 // Initialize real Three.js 3D Desk!
 const scene3D = createDiaryScene(sceneCanvas, {
   onDiaryClick: () => openTheDiary(),
+  onHoverProp: (label, clientX, clientY) => {
+    if (!label) {
+      propTooltip.classList.remove("visible");
+      return;
+    }
+    propTooltip.textContent = label;
+    propTooltip.style.left = `${clientX}px`;
+    propTooltip.style.top = `${clientY}px`;
+    propTooltip.classList.add("visible");
+  },
+  onSoundCue: (cue) => {
+    ensureAudio();
+    if (cue === "snuff") playSnuffWhoosh();
+    else if (cue === "relight") playMatchStrike();
+    else if (cue === "knob") playBrassClick();
+    else if (cue === "clink") playMetallicClink();
+    else if (cue === "flip") playSandSwish();
+    else if (cue === "dip") playQuillTick();
+  },
 });
 
 // Hide loading veil & repaint canvas textures once web fonts finish loading
@@ -222,6 +242,101 @@ function playPageRustle() {
     source.connect(filter);
     filter.connect(audioCtx.destination);
     source.start(now);
+  } catch {}
+}
+
+function playSnuffWhoosh() {
+  if (!settings.soundEnabled || !audioCtx) return;
+  try {
+    const now = audioCtx.currentTime;
+    const bufferSize = Math.floor(audioCtx.sampleRate * 0.35);
+    const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / bufferSize, 1.8) * 0.18;
+    const src = audioCtx.createBufferSource();
+    src.buffer = buffer;
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = "bandpass";
+    filter.frequency.setValueAtTime(750, now);
+    filter.frequency.exponentialRampToValueAtTime(180, now + 0.35);
+    src.connect(filter);
+    filter.connect(audioCtx.destination);
+    src.start(now);
+  } catch {}
+}
+
+function playMatchStrike() {
+  if (!settings.soundEnabled || !audioCtx) return;
+  try {
+    const now = audioCtx.currentTime;
+    const bufferSize = Math.floor(audioCtx.sampleRate * 0.16);
+    const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) data[i] = (Math.random() * 2 - 1) * Math.sin((i / bufferSize) * Math.PI) * 0.15;
+    const src = audioCtx.createBufferSource();
+    src.buffer = buffer;
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = "bandpass";
+    filter.frequency.setValueAtTime(2400, now);
+    filter.frequency.exponentialRampToValueAtTime(900, now + 0.16);
+    src.connect(filter);
+    filter.connect(audioCtx.destination);
+    src.start(now);
+  } catch {}
+}
+
+function playBrassClick() {
+  if (!settings.soundEnabled || !audioCtx) return;
+  try {
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(920, now);
+    osc.frequency.exponentialRampToValueAtTime(420, now + 0.03);
+    gain.gain.setValueAtTime(0.03, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + 0.04);
+  } catch {}
+}
+
+function playMetallicClink() {
+  if (!settings.soundEnabled || !audioCtx) return;
+  try {
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(1680, now);
+    osc.frequency.exponentialRampToValueAtTime(1540, now + 0.25);
+    gain.gain.setValueAtTime(0.04, now);
+    gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.28);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + 0.3);
+  } catch {}
+}
+
+function playSandSwish() {
+  if (!settings.soundEnabled || !audioCtx) return;
+  try {
+    const now = audioCtx.currentTime;
+    const bufferSize = Math.floor(audioCtx.sampleRate * 0.42);
+    const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) data[i] = (Math.random() * 2 - 1) * Math.sin((i / bufferSize) * Math.PI) * 0.06;
+    const src = audioCtx.createBufferSource();
+    src.buffer = buffer;
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = "highpass";
+    filter.frequency.value = 3200;
+    src.connect(filter);
+    filter.connect(audioCtx.destination);
+    src.start(now);
   } catch {}
 }
 

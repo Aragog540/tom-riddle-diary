@@ -42,6 +42,37 @@ html, body {
   cursor: pointer;
 }
 
+#sceneCanvas.ns-resize {
+  cursor: ns-resize;
+}
+
+/* ---------- Subtle 3D Prop Hover Tooltip ---------- */
+
+.prop-tooltip {
+  position: fixed;
+  z-index: 35;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, -135%);
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  font-style: italic;
+  letter-spacing: 0.06em;
+  color: #f3e2be;
+  background: rgba(12, 8, 5, 0.78);
+  border: 1px solid rgba(201, 168, 108, 0.42);
+  backdrop-filter: blur(6px);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.65);
+  white-space: nowrap;
+  transition: opacity 0.2s ease;
+}
+
+.prop-tooltip.visible {
+  opacity: 1;
+}
+
 /* ---------- Loading Veil ---------- */
 
 .loading-veil {
