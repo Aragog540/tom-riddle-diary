@@ -640,22 +640,89 @@ export function createDiaryScene(canvas, { onDiaryClick, onHoverProp, onSoundCue
       const lineH = 68;
       const startY = Math.max(290, 560 - (lines.length * lineH) / 2);
 
-      let alpha = 1, blur = 0, dropY = 0;
       if (pageState.mode === "fading") {
-        alpha = Math.max(0, 1 - pageState.progress);
-        blur = pageState.progress * 7;
-        dropY = pageState.progress * 10;
+        const alpha = Math.max(0, 1 - pageState.progress);
+        const blur = pageState.progress * 7;
+        const dropY = pageState.progress * 10;
+        rightCtx.globalAlpha = alpha;
+        rightCtx.filter = blur > 0.2 ? `blur(${blur.toFixed(1)}px)` : "none";
+        rightCtx.fillStyle = "#180e06";
+        lines.forEach((line, i) => {
+          rightCtx.fillText(line, 122, startY + i * lineH + dropY);
+        });
+      } else {
+        // Continuous ink-drawing reveal: ink flows smoothly left-to-right across every line!
+        const widths = lines.map((l) => Math.max(12, rightCtx.measureText(l).width));
+        const totalW = widths.reduce((a, b) => a + b, 0) || 1;
+        const drawDist = totalW * Math.min(1, Math.max(0, pageState.progress));
+
+        let consumed = 0;
+        lines.forEach((line, i) => {
+          const lw = widths[i];
+          const ly = startY + i * lineH;
+          const lineDrawn = drawDist - consumed;
+          consumed += lw;
+
+          if (lineDrawn <= 0) return;
+
+          if (lineDrawn >= lw) {
+            // Fully drawn dry sepia ink
+            rightCtx.save();
+            rightCtx.fillStyle = "#180e06";
+            rightCtx.shadowColor = "rgba(255, 196, 108, 0.14)";
+            rightCtx.shadowBlur = 2;
+            rightCtx.fillText(line, 122, ly);
+            rightCtx.restore();
+            return;
+          }
+
+          // Actively drawing line: crisp settled ink + soft feathered wet leading edge!
+          const tipX = 122 + lineDrawn;
+          const edgeW = 46;
+
+          // 1. Settled ink behind the moving nib edge
+          if (lineDrawn > edgeW * 0.4) {
+            rightCtx.save();
+            rightCtx.beginPath();
+            rightCtx.rect(96, ly - 58, Math.max(0, tipX - 96 - edgeW * 0.5), 84);
+            rightCtx.clip();
+            rightCtx.fillStyle = "#180e06";
+            rightCtx.fillText(line, 122, ly);
+            rightCtx.restore();
+          }
+
+          // 2. Feathered wet-bleed strokes emerging continuously at the tip
+          const bands = [
+            { start: -edgeW * 0.65, end: -edgeW * 0.15, alpha: 0.72, blur: 1.6, glow: 5 },
+            { start: -edgeW * 0.25, end: edgeW * 0.12, alpha: 0.42, blur: 3.2, glow: 9 },
+          ];
+          for (const b of bands) {
+            rightCtx.save();
+            rightCtx.beginPath();
+            rightCtx.rect(tipX + b.start, ly - 60, b.end - b.start, 88);
+            rightCtx.clip();
+            rightCtx.globalAlpha = b.alpha;
+            rightCtx.filter = `blur(${b.blur}px)`;
+            rightCtx.fillStyle = "#130a04";
+            rightCtx.shadowColor = "rgba(255, 196, 104, 0.72)";
+            rightCtx.shadowBlur = b.glow;
+            rightCtx.fillText(line, 122, ly);
+            rightCtx.restore();
+          }
+
+          // 3. Subtle glistening ink head blooming as the invisible pen glides
+          rightCtx.save();
+          const dropG = rightCtx.createRadialGradient(tipX, ly - 14, 1, tipX, ly - 14, 18);
+          dropG.addColorStop(0, "rgba(24, 13, 6, 0.36)");
+          dropG.addColorStop(0.55, "rgba(255, 196, 104, 0.14)");
+          dropG.addColorStop(1, "rgba(255, 196, 104, 0)");
+          rightCtx.fillStyle = dropG;
+          rightCtx.beginPath();
+          rightCtx.arc(tipX, ly - 14, 18, 0, Math.PI * 2);
+          rightCtx.fill();
+          rightCtx.restore();
+        });
       }
-
-      rightCtx.globalAlpha = alpha;
-      rightCtx.filter = blur > 0.2 ? `blur(${blur.toFixed(1)}px)` : "none";
-      rightCtx.fillStyle = "#180e06";
-      rightCtx.shadowColor = "rgba(255, 196, 108, 0.34)";
-      rightCtx.shadowBlur = pageState.mode === "riddle" ? 6 : 0;
-
-      lines.forEach((line, i) => {
-        rightCtx.fillText(line, 122, startY + i * lineH + dropY);
-      });
     } else {
       rightCtx.font = "40px 'Homemade Apple', 'Cormorant Garamond', cursive";
       const lines = wrapLines(rightCtx, pageState.text, 750);

@@ -88,7 +88,7 @@ const scene3D = createDiaryScene(sceneCanvas, {
     else if (cue === "knob") playBrassClick();
     else if (cue === "clink") playMetallicClink();
     else if (cue === "flip") playSandSwish();
-    else if (cue === "dip" || cue === "tick") playQuillTick();
+    else if (cue === "dip") playQuillTick();
   },
 });
 
@@ -508,25 +508,23 @@ function animateProgress(durationMs, token, onFrame) {
 }
 
 function oozeReplyOn3DPage(text, token) {
+  // Smooth continuous left-to-right ink-drawing flow (no typing sound, no discrete char popping!)
+  const durationMs = Math.min(8200, Math.max(2400, text.length * 46));
   return new Promise((resolve) => {
-    let idx = 0;
-    function step() {
-      if (token !== turnToken || idx >= text.length) {
+    const start = performance.now();
+    function tick(now) {
+      if (token !== turnToken) {
         resolve();
         return;
       }
-      idx++;
-      const slice = text.slice(0, idx);
-      scene3D.setInkPhase("riddle", slice, 1);
-      const ch = text[idx - 1];
-      if (ch !== " " && idx % 2 === 0) playQuillTick();
-
-      let delay = 26 + Math.random() * 14;
-      if (ch === "." || ch === "?" || ch === "!") delay += 210;
-      else if (ch === "," || ch === ";" || ch === "—") delay += 105;
-      setTimeout(step, delay);
+      const raw = Math.min(1, (now - start) / durationMs);
+      // Gentle sinusoidal breath curve so the hand accelerates naturally through phrases
+      const eased = raw < 1 ? raw - Math.sin(raw * Math.PI * 2) * 0.012 : 1;
+      scene3D.setInkPhase("riddle", text, Math.min(1, Math.max(0, eased)));
+      if (raw < 1) requestAnimationFrame(tick);
+      else resolve();
     }
-    step();
+    requestAnimationFrame(tick);
   });
 }
 
