@@ -386,13 +386,14 @@ userInput.addEventListener("input", () => {
   userInput.style.height = "auto";
   userInput.style.height = `${Math.min(86, userInput.scrollHeight)}px`;
 
-  if (phase === "lingering") {
+  if (phase === "oozing" || phase === "lingering" || phase === "fading") {
+    turnToken++;
     clearFadeTimer();
+    sendInkBtn.disabled = false;
     phase = "idle";
   }
 
-  if (phase === "idle" || phase === "fading") {
-    phase = "idle";
+  if (phase === "idle") {
     scene3D.setDraft(userInput.value);
   }
 });

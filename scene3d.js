@@ -1617,6 +1617,16 @@ export function createDiaryScene(canvas, { onDiaryClick, onHoverProp, onSoundCue
     setFlicker(enabled) { flickerEnabled = Boolean(enabled); },
     setDraft(text) {
       targetDraftText = String(text || "");
+
+      // Immediately clear Tom Riddle's reply when the user starts typing again!
+      if (pageState.mode === "riddle" || pageState.mode === "fading") {
+        renderedDraftLen = 0;
+        pageState.mode = "blank";
+        pageState.text = "";
+        pageState.progress = 1;
+        paintRightPage();
+      }
+
       if (!targetDraftText) {
         renderedDraftLen = 0;
         pageState.mode = "blank";
