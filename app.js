@@ -478,7 +478,7 @@ inkForm.addEventListener("submit", async (e) => {
   sendInkBtn.disabled = false;
   userInput.focus();
 
-  const lingerMs = Math.min(11500, Math.max(5000, replyText.length * 70));
+  const lingerMs = Math.min(18000, Math.max(7000, replyText.length * 85));
   fadeTimer = setTimeout(async () => {
     if (myToken !== turnToken || phase !== "lingering") return;
     phase = "fading";
