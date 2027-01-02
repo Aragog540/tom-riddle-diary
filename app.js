@@ -88,7 +88,7 @@ const scene3D = createDiaryScene(sceneCanvas, {
     else if (cue === "knob") playBrassClick();
     else if (cue === "clink") playMetallicClink();
     else if (cue === "flip") playSandSwish();
-    else if (cue === "dip") playQuillTick();
+    else if (cue === "dip" || cue === "tick") playQuillTick();
   },
 });
 
@@ -394,7 +394,6 @@ userInput.addEventListener("input", () => {
   if (phase === "idle" || phase === "fading") {
     phase = "idle";
     scene3D.setDraft(userInput.value);
-    if (userInput.value.length > 0) playQuillTick();
   }
 });
 

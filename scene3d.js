@@ -1089,33 +1089,70 @@ export function createDiaryScene(canvas, { onDiaryClick, onHoverProp, onSoundCue
 
   const quillTargetPos = new THREE.Vector3(inkwellClosedX, 0.82, -1.05);
   const quillTargetRot = quillRestRot.clone();
+  const QUILL_RETURN_MS = 3000;
   let quillActive = false;
+  let quillHasLanded = false;
   let quillScribbling = false;
   let quillIdleTimer = null;
+  let quillReturnTimer = null;
 
-  function moveQuillToPageCaret(normX, normY) {
+  // Draft buffer: text waits until the quill physically lands on the page!
+  let targetDraftText = "";
+  let renderedDraftLen = 0;
+  let lastCharStamp = 0;
+
+  function computePageCaretWorld(text) {
+    const W = 1024, H = 1280;
+    rightCtx.save();
+    rightCtx.font = "40px 'Homemade Apple', 'Cormorant Garamond', cursive";
+    const lines = wrapLines(rightCtx, text || " ", 750);
+    const lineH = 68;
+    const startY = Math.max(300, 560 - (lines.length * lineH) / 2);
+    const lastIdx = Math.max(0, lines.length - 1);
+    const lastLine = lines[lastIdx] || "";
+    const tw = rightCtx.measureText(lastLine).width;
+    const normX = Math.min(0.88, Math.max(0.16, (512 + tw / 2) / W));
+    const normY = Math.min(0.84, Math.max(0.22, (startY + lastIdx * lineH) / H));
+    rightCtx.restore();
+
     const pageW = DIARY_W - 0.14;
     const pageD = DIARY_D - 0.18;
     const localX = (normX - 0.5) * pageW;
     const localZ = (normY - 0.5) * pageD;
     const archY = Math.sin(normX * Math.PI * 0.94) * 0.13;
+    return {
+      x: diaryGroup.position.x + 0.01 + localX,
+      y: 0.065 + PAGE_BLOCK_H + 0.02 + archY,
+      z: diaryGroup.position.z + localZ,
+    };
+  }
 
-    quillTargetPos.set(
-      diaryGroup.position.x + 0.01 + localX,
-      0.065 + PAGE_BLOCK_H + 0.02 + archY,
-      diaryGroup.position.z + localZ
-    );
+  function moveQuillToPageCaret(textForCaret) {
+    const pos = computePageCaretWorld(textForCaret);
+    quillTargetPos.set(pos.x, pos.y, pos.z);
     quillTargetRot.set(-0.22, 0.48, -0.32);
+
+    if (!quillActive) {
+      quillHasLanded = false;
+    }
     quillActive = true;
     quillScribbling = true;
 
     clearTimeout(quillIdleTimer);
     quillIdleTimer = setTimeout(() => { quillScribbling = false; }, 320);
+
+    // Return to the ink bottle after exactly 3 seconds of no typing!
+    clearTimeout(quillReturnTimer);
+    quillReturnTimer = setTimeout(() => {
+      returnQuillToInkwell();
+    }, QUILL_RETURN_MS);
   }
 
   function returnQuillToInkwell() {
     clearTimeout(quillIdleTimer);
+    clearTimeout(quillReturnTimer);
     quillActive = false;
+    quillHasLanded = false;
     quillScribbling = false;
     quillTargetPos.set(inkwellGroup.position.x, 0.82, inkwellGroup.position.z);
     quillTargetRot.copy(quillRestRot);
@@ -1429,9 +1466,45 @@ export function createDiaryScene(canvas, { onDiaryClick, onHoverProp, onSoundCue
     readingLight.intensity += (targetRead - readingLight.intensity) * 0.06;
     readingLight.color.lerp(new THREE.Color(lanternOn ? 0xffe5b8 : 0xaec4e6), 0.05);
 
-    // Live 3D quill flight + organic scribbling
-    quillGroup.position.lerp(quillTargetPos, quillActive ? 0.16 : 0.08);
-    if (quillActive && quillScribbling) {
+    // Live 3D quill flight + write ONLY after the nib reaches the page!
+    const distToTarget = quillGroup.position.distanceTo(quillTargetPos);
+    if (quillActive && !quillHasLanded && distToTarget < 0.22) {
+      quillHasLanded = true;
+    }
+
+    const flyRate = quillActive ? (quillHasLanded ? 0.28 : 0.19) : 0.075;
+    quillGroup.position.lerp(quillTargetPos, flyRate);
+
+    // Reveal buffered draft text smoothly letter-by-letter once the quill nib lands!
+    if (quillActive && quillHasLanded && pageState.mode !== "shining" && pageState.mode !== "sucking" && pageState.mode !== "riddle" && pageState.mode !== "fading") {
+      if (renderedDraftLen < targetDraftText.length) {
+        const nowMs = performance.now();
+        if (nowMs - lastCharStamp >= 26) {
+          lastCharStamp = nowMs;
+          renderedDraftLen++;
+          const slice = targetDraftText.slice(0, renderedDraftLen);
+          pageState.mode = slice ? "draft" : "blank";
+          pageState.text = slice;
+          pageState.progress = 1;
+          paintRightPage();
+          const pos = computePageCaretWorld(slice);
+          quillTargetPos.set(pos.x, pos.y, pos.z);
+          quillScribbling = true;
+          if (onSoundCue && slice[slice.length - 1] !== " ") onSoundCue("tick");
+        }
+      } else if (renderedDraftLen > targetDraftText.length) {
+        renderedDraftLen = targetDraftText.length;
+        pageState.mode = renderedDraftLen ? "draft" : "blank";
+        pageState.text = targetDraftText;
+        pageState.progress = 1;
+        paintRightPage();
+        const pos = computePageCaretWorld(targetDraftText);
+        quillTargetPos.set(pos.x, pos.y, pos.z);
+      }
+    }
+
+    const showScribble = quillActive && quillHasLanded && (quillScribbling || renderedDraftLen < targetDraftText.length);
+    if (showScribble) {
       quillGroup.position.x += Math.sin(t * 38) * 0.016;
       quillGroup.position.z += Math.cos(t * 44) * 0.01;
       quillGroup.position.y += Math.abs(Math.sin(t * 28)) * 0.016;
@@ -1476,19 +1549,43 @@ export function createDiaryScene(canvas, { onDiaryClick, onHoverProp, onSoundCue
     setMood(mood) { targetLightColor.setHex(MOOD_COLORS[mood] || MOOD_COLORS.neutral); },
     setFlicker(enabled) { flickerEnabled = Boolean(enabled); },
     setDraft(text) {
-      pageState.mode = text ? "draft" : "blank";
-      pageState.text = text;
-      pageState.progress = 1;
-      paintRightPage();
-      if (text && isOpen) moveQuillToPageCaret(pageState.caretNorm.x, pageState.caretNorm.y);
-      else returnQuillToInkwell();
+      targetDraftText = String(text || "");
+      if (!targetDraftText) {
+        renderedDraftLen = 0;
+        pageState.mode = "blank";
+        pageState.text = "";
+        pageState.progress = 1;
+        paintRightPage();
+        clearTimeout(quillReturnTimer);
+        quillReturnTimer = setTimeout(() => returnQuillToInkwell(), QUILL_RETURN_MS);
+        return;
+      }
+
+      if (targetDraftText.length < renderedDraftLen) {
+        // User deleted characters — sync immediately while quill stays poised!
+        renderedDraftLen = targetDraftText.length;
+        pageState.mode = "draft";
+        pageState.text = targetDraftText;
+        pageState.progress = 1;
+        paintRightPage();
+      }
+
+      if (isOpen) {
+        // Fly quill straight to the exact writing line FIRST; text prints once nib lands!
+        const aimText = renderedDraftLen > 0 ? targetDraftText.slice(0, renderedDraftLen) : "";
+        moveQuillToPageCaret(aimText);
+      }
     },
     setInkPhase(mode, text, progress = 1) {
+      if (mode !== "draft") {
+        targetDraftText = "";
+        renderedDraftLen = 0;
+        returnQuillToInkwell();
+      }
       pageState.mode = mode;
       pageState.text = text;
       pageState.progress = progress;
       paintRightPage();
-      if (mode !== "draft") returnQuillToInkwell();
     },
     refreshFonts() { paintLeftPage(); paintRightPage(); },
     returnQuill: returnQuillToInkwell,
