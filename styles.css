@@ -46,6 +46,14 @@ html, body {
   cursor: ns-resize;
 }
 
+#sceneCanvas.grab {
+  cursor: grab;
+}
+
+#sceneCanvas.grabbing {
+  cursor: grabbing;
+}
+
 /* ---------- Subtle 3D Prop Hover Tooltip ---------- */
 
 .prop-tooltip {

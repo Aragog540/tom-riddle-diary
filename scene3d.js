@@ -381,10 +381,10 @@ export function createDiaryScene(canvas, { onDiaryClick, onHoverProp, onSoundCue
     return g;
   }
 
-  addStackBook(-5.0, -2.3, 0.34, 2.7, 0.54, 3.6, 0x3b1714);
-  const topStack = addStackBook(-4.85, -2.25, 0.18, 2.5, 0.42, 3.3, 0x172b22);
-  topStack.position.y = 0.54;
-  addStackBook(-5.4, 2.1, -0.45, 2.2, 0.38, 2.8, 0x4c2f1b);
+  addStackBook(-6.0, -3.25, 0.34, 2.55, 0.52, 3.3, 0x3b1714);
+  const topStack = addStackBook(-5.85, -3.2, 0.18, 2.35, 0.4, 3.0, 0x172b22);
+  topStack.position.y = 0.52;
+  addStackBook(-6.15, 2.55, -0.42, 2.1, 0.36, 2.6, 0x4c2f1b);
 
   // ---------- HERO: 3D Tom Riddle's Diary ----------
 
@@ -964,11 +964,11 @@ export function createDiaryScene(canvas, { onDiaryClick, onHoverProp, onSoundCue
 
   // ---------- RICH HOGWARTS DESK DECORATIONS ----------
 
-  // 1. Antique Brass Hourglass (click to flip 180°!)
+  // 1. Antique Brass Hourglass (positioned cleanly away from books; click to flip or drag to move!)
   const hourglassGroup = new THREE.Group();
-  const hgClosedX = -2.95;
+  const hgClosedX = -2.85;
   const hgOpenX = -4.25;
-  hourglassGroup.position.set(hgClosedX, 0.62, -1.65);
+  hourglassGroup.position.set(hgClosedX, 0.62, -0.15);
   scene.add(hourglassGroup);
 
   const hgFrame = new THREE.Group();
@@ -1046,6 +1046,10 @@ export function createDiaryScene(canvas, { onDiaryClick, onHoverProp, onSoundCue
   const ribbonBand = new THREE.Mesh(new THREE.TorusGeometry(0.165, 0.025, 8, 20), ribbonMat);
   ribbonBand.rotation.y = Math.PI / 2;
   scrollGroup.add(ribbonBand);
+
+  scrollGroup.userData.prop = "scroll";
+  scrollPaper.userData.prop = "scroll";
+  ribbonBand.userData.prop = "scroll";
 
   // Crimson melted wax seal blob beside the scroll
   const waxBlob = new THREE.Mesh(
@@ -1284,17 +1288,37 @@ export function createDiaryScene(canvas, { onDiaryClick, onHoverProp, onSoundCue
 
   const PROP_LABELS = {
     diary: "Click to open the diary",
-    knob: "Scroll up/down to dim or brighten lantern",
-    lanternSwitch: () => (lanternOn ? "Click to extinguish lantern" : "Click to relight lantern"),
-    inkwell: "Click to dip the quill",
-    egg: "Click the brass paperweight",
-    hourglass: "Click to flip the hourglass",
-    seal: "Click to press the wax seal",
-    key: "Click the brass key",
+    knob: "Scroll to dim/brighten · Click to step",
+    lanternSwitch: () => (lanternOn ? "Drag to move · Click to extinguish" : "Drag to move · Click to relight"),
+    inkwell: "Drag to move · Click to dip quill",
+    egg: "Drag to move · Click to wobble",
+    hourglass: "Drag to move · Click to flip",
+    seal: "Drag to move · Click to stamp",
+    key: "Drag to move · Click to spin",
+    scroll: "Drag to move the scroll",
   };
 
+  // True 3D pick-and-place drag state on the wooden tabletop plane (y = 0)
+  const dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  const dragIntersect = new THREE.Vector3();
+  const dragOffset = new THREE.Vector3();
+  const DRAGGABLES = {
+    lanternSwitch: { obj: lanternGroup, baseY: 0, liftY: 0.42 },
+    inkwell: { obj: inkwellGroup, baseY: 0, liftY: 0.36 },
+    egg: { obj: brassEgg, baseY: 0.18, liftY: 0.32 },
+    hourglass: { obj: hourglassGroup, baseY: 0.62, liftY: 0.38 },
+    seal: { obj: sealStampGroup, baseY: 0, liftY: 0.34 },
+    key: { obj: keyGroup, baseY: 0.04, liftY: 0.28 },
+    scroll: { obj: scrollGroup, baseY: 0.16, liftY: 0.28 },
+  };
+  const manuallyMoved = new Set();
+  let activeDrag = null; // { prop, obj, baseY, liftY, startX, startY, moved }
+
   function getInteractiveTargets() {
-    const list = [knobHitbox, lanternSwitchHit, inkwellBody, brassEgg, hgHitbox, sealBase, sealHandle, sealKnob, keyBow, keyShaft];
+    const list = [
+      knobHitbox, lanternSwitchHit, inkwellBody, brassEgg, hgHitbox,
+      sealBase, sealHandle, sealKnob, keyBow, keyShaft, scrollPaper, ribbonBand,
+    ];
     if (!isOpen) list.push(frontCover, backBoard, rightPageBlock);
     return list;
   }
@@ -1305,6 +1329,13 @@ export function createDiaryScene(canvas, { onDiaryClick, onHoverProp, onSoundCue
     return null;
   }
 
+  function updateCanvasCursor(prop) {
+    canvas.classList.toggle("grabbing", Boolean(activeDrag));
+    canvas.classList.toggle("ns-resize", !activeDrag && prop === "knob");
+    canvas.classList.toggle("grab", !activeDrag && Boolean(prop && DRAGGABLES[prop]));
+    canvas.classList.toggle("pointer", !activeDrag && prop === "diary");
+  }
+
   window.addEventListener("mousemove", (e) => {
     mouseParallax.x = e.clientX / window.innerWidth - 0.5;
     mouseParallax.y = e.clientY / window.innerHeight - 0.5;
@@ -1312,12 +1343,34 @@ export function createDiaryScene(canvas, { onDiaryClick, onHoverProp, onSoundCue
     pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
 
     raycaster.setFromCamera(pointer, camera);
+
+    // If holding a 3D prop, move it smoothly across the wooden desk!
+    if (activeDrag) {
+      const dist = Math.hypot(e.clientX - activeDrag.startX, e.clientY - activeDrag.startY);
+      if (dist > 5) {
+        activeDrag.moved = true;
+        manuallyMoved.add(activeDrag.prop);
+      }
+      if (activeDrag.moved && raycaster.ray.intersectPlane(dragPlane, dragIntersect)) {
+        const clampedX = Math.max(-5.6, Math.min(5.6, dragIntersect.x + dragOffset.x));
+        const clampedZ = Math.max(-3.1, Math.min(3.0, dragIntersect.z + dragOffset.z));
+        activeDrag.obj.position.x = clampedX;
+        activeDrag.obj.position.z = clampedZ;
+        activeDrag.obj.position.y += (activeDrag.baseY + activeDrag.liftY - activeDrag.obj.position.y) * 0.35;
+        if (activeDrag.prop === "lanternSwitch") {
+          lanternLight.position.x = clampedX;
+          lanternLight.position.z = clampedZ;
+        }
+      }
+      if (onHoverProp) onHoverProp(null, 0, 0);
+      updateCanvasCursor(null);
+      return;
+    }
+
     const hits = raycaster.intersectObjects(getInteractiveTargets(), true);
     const prop = hits.length > 0 ? resolveProp(hits[0].object) : null;
     hoveredProp = prop;
-
-    canvas.classList.toggle("ns-resize", prop === "knob");
-    canvas.classList.toggle("pointer", Boolean(prop && prop !== "knob"));
+    updateCanvasCursor(prop);
 
     if (onHoverProp) {
       if (!prop) onHoverProp(null, 0, 0);
@@ -1325,6 +1378,82 @@ export function createDiaryScene(canvas, { onDiaryClick, onHoverProp, onSoundCue
         const label = typeof PROP_LABELS[prop] === "function" ? PROP_LABELS[prop]() : PROP_LABELS[prop];
         onHoverProp(label, e.clientX, e.clientY);
       }
+    }
+  });
+
+  // Grab a desk prop on pointerdown!
+  canvas.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+    pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+    raycaster.setFromCamera(pointer, camera);
+    const hits = raycaster.intersectObjects(getInteractiveTargets(), true);
+    if (!hits.length) return;
+    const prop = resolveProp(hits[0].object);
+
+    if (prop && DRAGGABLES[prop]) {
+      const meta = DRAGGABLES[prop];
+      if (raycaster.ray.intersectPlane(dragPlane, dragIntersect)) {
+        dragOffset.set(meta.obj.position.x - dragIntersect.x, 0, meta.obj.position.z - dragIntersect.z);
+        activeDrag = {
+          prop,
+          obj: meta.obj,
+          baseY: meta.baseY,
+          liftY: meta.liftY,
+          startX: e.clientX,
+          startY: e.clientY,
+          moved: false,
+        };
+        updateCanvasCursor(prop);
+      }
+    } else if (prop === "diary" && !isOpen && onDiaryClick) {
+      onDiaryClick();
+    } else if (prop === "knob") {
+      lanternBrightness = lanternBrightness > 1.2 ? 0.45 : lanternBrightness < 0.7 ? 1.0 : 1.65;
+      knobTargetAngle += 0.9;
+      if (!lanternOn) lanternOn = true;
+      if (onSoundCue) onSoundCue("knob");
+    }
+  });
+
+  // Drop prop onto wooden planks (or trigger click action if it wasn't dragged!)
+  window.addEventListener("pointerup", (e) => {
+    if (!activeDrag) return;
+    const drag = activeDrag;
+    activeDrag = null;
+    drag.obj.position.y = drag.baseY;
+    updateCanvasCursor(hoveredProp);
+
+    if (drag.moved) {
+      // Gentle thud/clink when placed down on the wooden desk
+      if (onSoundCue) onSoundCue("clink");
+      return;
+    }
+
+    // Quick click without dragging → trigger prop's signature action!
+    if (drag.prop === "lanternSwitch") {
+      lanternOn = !lanternOn;
+      if (!lanternOn) {
+        triggerSmokePuff();
+        if (onSoundCue) onSoundCue("snuff");
+      } else if (onSoundCue) onSoundCue("relight");
+      if (onHoverProp) onHoverProp(PROP_LABELS.lanternSwitch(), e.clientX, e.clientY);
+    } else if (drag.prop === "hourglass") {
+      hourglassTargetRotZ += Math.PI;
+      hourglassSandPhase = 0;
+      if (onSoundCue) onSoundCue("flip");
+    } else if (drag.prop === "egg") {
+      eggWobble = 1.0;
+      if (onSoundCue) onSoundCue("clink");
+    } else if (drag.prop === "seal") {
+      sealPress = 1.0;
+      if (onSoundCue) onSoundCue("clink");
+    } else if (drag.prop === "key") {
+      keySpin = 1.0;
+      if (onSoundCue) onSoundCue("clink");
+    } else if (drag.prop === "inkwell") {
+      dipTimer = 0.6;
+      if (onSoundCue) onSoundCue("dip");
     }
   });
 
@@ -1346,50 +1475,6 @@ export function createDiaryScene(canvas, { onDiaryClick, onHoverProp, onSoundCue
     },
     { passive: false }
   );
-
-  canvas.addEventListener("click", (e) => {
-    pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
-    pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
-    raycaster.setFromCamera(pointer, camera);
-    const hits = raycaster.intersectObjects(getInteractiveTargets(), true);
-    if (!hits.length) return;
-    const prop = resolveProp(hits[0].object);
-
-    if (prop === "diary" && !isOpen && onDiaryClick) {
-      onDiaryClick();
-    } else if (prop === "lanternSwitch") {
-      lanternOn = !lanternOn;
-      if (!lanternOn) {
-        triggerSmokePuff();
-        if (onSoundCue) onSoundCue("snuff");
-      } else {
-        if (onSoundCue) onSoundCue("relight");
-      }
-      if (onHoverProp) onHoverProp(PROP_LABELS.lanternSwitch(), e.clientX, e.clientY);
-    } else if (prop === "knob") {
-      // Clicking knob toggles between soft dim & bright too!
-      lanternBrightness = lanternBrightness > 1.2 ? 0.45 : lanternBrightness < 0.7 ? 1.0 : 1.65;
-      knobTargetAngle += 0.9;
-      if (!lanternOn) lanternOn = true;
-      if (onSoundCue) onSoundCue("knob");
-    } else if (prop === "hourglass") {
-      hourglassTargetRotZ += Math.PI;
-      hourglassSandPhase = 0;
-      if (onSoundCue) onSoundCue("flip");
-    } else if (prop === "egg") {
-      eggWobble = 1.0;
-      if (onSoundCue) onSoundCue("clink");
-    } else if (prop === "seal") {
-      sealPress = 1.0;
-      if (onSoundCue) onSoundCue("clink");
-    } else if (prop === "key") {
-      keySpin = 1.0;
-      if (onSoundCue) onSoundCue("clink");
-    } else if (prop === "inkwell") {
-      dipTimer = 0.6;
-      if (onSoundCue) onSoundCue("dip");
-    }
-  });
 
   window.addEventListener("resize", () => {
     camera.aspect = window.innerWidth / window.innerHeight;
@@ -1427,17 +1512,20 @@ export function createDiaryScene(canvas, { onDiaryClick, onHoverProp, onSoundCue
     spineWall.scale.y = 1 - openT * 0.72;
     spineWall.position.y = ((PAGE_BLOCK_H + 0.13) * spineWall.scale.y) / 2;
 
-    // Smoothly slide diary & side props apart so NOTHING ever overlaps!
+    // Smoothly slide diary & unmoved props apart so NOTHING ever overlaps!
     const targetDiaryX = isOpen ? 1.0 : -0.35;
     diaryGroup.position.x += (targetDiaryX - diaryGroup.position.x) * 0.055;
-    inkwellGroup.position.x += ((isOpen ? inkwellOpenX : inkwellClosedX) - inkwellGroup.position.x) * 0.055;
-    lanternGroup.position.x += ((isOpen ? lanternOpenX : lanternClosedX) - lanternGroup.position.x) * 0.055;
-    brassEgg.position.x += ((isOpen ? eggOpenX : eggClosedX) - brassEgg.position.x) * 0.055;
-    hourglassGroup.position.x += ((isOpen ? hgOpenX : hgClosedX) - hourglassGroup.position.x) * 0.055;
-    scrollGroup.position.x += ((isOpen ? scrollOpenX : scrollClosedX) - scrollGroup.position.x) * 0.055;
-    waxBlob.position.x += ((isOpen ? sealOpenX : sealClosedX) - waxBlob.position.x) * 0.055;
-    sealStampGroup.position.x += (((isOpen ? sealOpenX : sealClosedX) - 0.55) - sealStampGroup.position.x) * 0.055;
+    if (!manuallyMoved.has("inkwell")) inkwellGroup.position.x += ((isOpen ? inkwellOpenX : inkwellClosedX) - inkwellGroup.position.x) * 0.055;
+    if (!manuallyMoved.has("lanternSwitch")) lanternGroup.position.x += ((isOpen ? lanternOpenX : lanternClosedX) - lanternGroup.position.x) * 0.055;
+    if (!manuallyMoved.has("egg")) brassEgg.position.x += ((isOpen ? eggOpenX : eggClosedX) - brassEgg.position.x) * 0.055;
+    if (!manuallyMoved.has("hourglass")) hourglassGroup.position.x += ((isOpen ? hgOpenX : hgClosedX) - hourglassGroup.position.x) * 0.055;
+    if (!manuallyMoved.has("scroll")) scrollGroup.position.x += ((isOpen ? scrollOpenX : scrollClosedX) - scrollGroup.position.x) * 0.055;
+    if (!manuallyMoved.has("seal")) {
+      waxBlob.position.x += ((isOpen ? sealOpenX : sealClosedX) - waxBlob.position.x) * 0.055;
+      sealStampGroup.position.x += (((isOpen ? sealOpenX : sealClosedX) - 0.55) - sealStampGroup.position.x) * 0.055;
+    }
     lanternLight.position.x = lanternGroup.position.x;
+    lanternLight.position.z = lanternGroup.position.z;
 
     // Brass knob rotation & hover glow highlight
     knobAngle += (knobTargetAngle - knobAngle) * 0.16;
